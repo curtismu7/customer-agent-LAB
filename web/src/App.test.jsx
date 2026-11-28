@@ -363,6 +363,7 @@ describe("mode toggle", () => {
   test("hosted: Real is disabled with the note beside it; a click or Enter makes no /api/mode call and shows no error", async () => {
     await bootHosted();
     const u = userEvent.setup();
+    await u.click(screen.getByTestId("mode-modal-ok")); // the opening modal is a dialog too: close it so the next check is about the sign-in dialog only
     const real = screen.getByTestId("mode-select").querySelector('option[value="real"]');
     expect(real.disabled).toBe(true);
     const note = screen.getByTestId("real-hosted-note");
@@ -611,6 +612,7 @@ describe("fix pass 2026-11-01", () => {
     expect(panel.getAttribute("aria-labelledby")).toBe("tab-agent");
     expect(main.getAttribute("role")).toBeNull();
     const u = userEvent.setup();
+    await u.click(screen.getByTestId("mode-modal-ok")); // the opening modal holds focus until it is closed
     await u.tab();
     expect(document.activeElement).toBe(screen.getByTestId("skip"));
     await u.keyboard("{Enter}");
