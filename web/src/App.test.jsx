@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App, { BASE_NAV, MODE_LINES } from "./App";
 import { forgetWorkspace } from "./workspace";
@@ -17,20 +17,18 @@ const boot = async (state) => {
 };
 const pick = async (id) => { const u = userEvent.setup(); await u.click(screen.getByTestId(`uc-${id}`)); return u; };
 const search = async (u, text) => { await u.clear(screen.getByTestId("search")); if (text) await u.type(screen.getByTestId("search"), text); };
+const dismissModal = (u) => u.click(screen.getByTestId("mode-modal-ok")); // the modal owns the keyboard while it is open
 const runIt = async (u) => { await u.click(screen.getByTestId("run")); await screen.findByTestId(/^(result|refusal)$/); };
 
 beforeEach(() => { window.location.hash = ""; window.sessionStorage.clear(); window.localStorage.clear(); forgetWorkspace(); document.documentElement.removeAttribute("data-theme"); setJsonView("raw"); }); // the Form | JSON choice is shared module state: these tests read the JSON text unless they say Form
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("header, mode modal and side nav", () => {
-  test("the modal is never blank and does not claim a mode before it knows: MOCK, with the line that says the mode is not known", async () => {
+  test("the modal does not claim a mode before it knows: nothing is shown while /api/mode and /api/info are pending", async () => {
     api = mockApi(); vi.stubGlobal("fetch", () => new Promise(() => {}));
     render(<App />);
-    const modal = screen.getByTestId("mode-modal");
-    expect(modal.getAttribute("data-mode")).toBe("mock");
-    expect(modal.textContent).toContain("MOCK");
-    expect(modal.textContent).toContain(MODE_LINES.unknown);
-    expect(MODE_LINES.unknown).toMatch(/has not said which mode/);
+    await act(async () => {});
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
   test("the old simulation banner is gone: no element with data-testid banner, no hosted banner, and the opening modal closes on Got it and stays closed after a reload in the same session", async () => {
@@ -47,12 +45,13 @@ describe("header, mode modal and side nav", () => {
     expect(screen.queryByTestId("banner")).toBeNull();
   });
 
-  test("a Real lab: the modal says MOCK until /api/mode answers, then REAL with the Real line (not the Mock one)", async () => {
+  test("a Real lab: no modal until /api/mode answers (no MOCK flash), then REAL with the Real line (not the Mock one)", async () => {
     const inner = mockApi({ live: "allowed", mode: "live", info: { real: { level: "full", label: "Real" } } });
     let release; const held = new Promise((r) => { release = r; });
-    vi.stubGlobal("fetch", (url, opts) => (String(url).split("?")[0] === "/api/mode" && !opts?.method ? held.then(() => inner(url, opts)) : inner(url, opts)));
+    vi.stubGlobal("fetch", (url, opts) => (String(url).split("?")[0] === "/api/mode" && (!opts?.method || opts.method === "GET") ? held.then(() => inner(url, opts)) : inner(url, opts)));
     render(<App />);
-    expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("mock");
+    await screen.findByTestId("uc-UC1");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     release();
     await waitFor(() => expect(screen.getByTestId("mode-modal").getAttribute("data-mode")).toBe("real"));
     expect(screen.getByTestId("mode-modal").textContent).toContain("REAL");
@@ -97,6 +96,7 @@ describe("header, mode modal and side nav", () => {
   test("the nav is a tablist you can walk with the arrow keys", async () => {
     await boot();
     const u = userEvent.setup();
+    await dismissModal(u);
     screen.getByTestId("nav-agent").focus();
     await u.keyboard("{ArrowDown}");
     expect(screen.getByTestId("nav-runs").getAttribute("aria-selected")).toBe("true");
@@ -498,13 +498,16 @@ describe("theme, presenter, reset", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
-  test("Presenter (P) hides the nav, keeps the modal, shows the talk-track line, and Esc leaves it; P is ignored while typing", async () => {
+  test("Presenter (P) is swallowed while the modal is open; after Got it it hides the nav, shows the talk-track line, and Esc leaves it; P is ignored while typing", async () => {
     await boot();
     const u = userEvent.setup();
     await u.keyboard("p");
+    expect(screen.getByTestId("nav")).toBeTruthy();
+    expect(screen.getByTestId("presenter").getAttribute("aria-pressed")).toBe("false");
+    await dismissModal(u);
+    await u.keyboard("p");
     expect(screen.queryByTestId("nav")).toBeNull();
-    expect(screen.getByTestId("mode-modal").textContent).toContain(MODE_LINES.mock);
-    expect(screen.getByTestId("mode-modal")).toBeVisible();
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     expect(screen.getByTestId("presenter").getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByTestId("presenter-say").textContent).toMatch(/Start with the question/);
     await u.keyboard("{Escape}");
@@ -639,6 +642,7 @@ describe("fix pass 2026-11-01", () => {
   test("Cmd/Ctrl/Alt+P is not the presenter hotkey; a bare P still is", async () => {
     await boot();
     const u = userEvent.setup();
+    await dismissModal(u);
     await u.keyboard("{Control>}p{/Control}");
     await u.keyboard("{Meta>}p{/Meta}");
     await u.keyboard("{Alt>}p{/Alt}");
@@ -675,7 +679,7 @@ describe("fix pass 2026-11-01", () => {
     expect(screen.getByTestId("result").closest("[aria-live]")).toBeNull();
   });
 
-  test("when the API is unreachable the page says so: unknown mode, no loading text, the not-known modal", async () => {
+  test("when the API is unreachable the page says so: unknown mode, no loading text, no modal", async () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
     render(<App />);
     await screen.findByRole("alert");
@@ -685,7 +689,7 @@ describe("fix pass 2026-11-01", () => {
     expect(screen.getByTestId("search-count").textContent).toBe("Use cases unavailable");
     expect(screen.getByTestId("catalog-failed")).toBeTruthy();
     expect(screen.queryByText(/Loading the use cases/)).toBeNull();
-    expect(screen.getByTestId("mode-modal").textContent).toContain(MODE_LINES.unknown);
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     expect(screen.getByTestId("mode-select").value).toBe("mock");
   });
 

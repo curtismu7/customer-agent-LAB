@@ -40,9 +40,8 @@ const EXTRA_PREFIX = "page-";
 // Full-page evidence views of the agent area (#sequence, #reel): the nav keeps Agent selected.
 export const FULL_PAGES = ["sequence", "reel"];
 // The Real-or-mock modal's lines (it replaced the long simulation banner). It never claims a mode before the server has said which: until /api/mode
-// answers (or if it never does) the modal says MOCK with the "not known" line. Hosted is Mock only and has its own Mock line; Real has a line per level.
+// and /api/info (which says hosted and the Real level, so which line) have answered, or if they fail, the modal is not shown (mode null). Hosted is Mock only and has its own Mock line; Real has a line per level.
 export const MODE_LINES = {
-  unknown: "The server has not said which mode this is, so treat everything as simulated until it does. Mock runs an engine offline; Real calls the owner's PingOne and the SE Agent Gateway.",
   mock: "Simulated: a mock engine produces every token, hop and decision offline, and the tokens are labelled MOCK. Thresholds, personas and event staging are lab-invented; no tenant, gateway or identity provider is touched.",
   hosted: "Hosted and simulated: this is the hosted copy, mock only. No tenant, gateway, identity provider or model is reached, and Real is not available here; your runs are kept apart by a workspace id in this browser tab.",
   realFull: "You sign in for real, and a run gets the agent's token and two token exchanges from your PingOne and calls the SE Agent Gateway, for the use cases the SE server serves. The rest run Mock and say why, every hop says REAL, MOCK or NOT RUN, and the HITL approval is always simulated.",
@@ -362,7 +361,7 @@ export default function App() {
 
   // The hosted build (mock only) has its own banner, from the server: it says hosted and simulated whatever the mode chip shows.
   const hosted = info?.hosted === true && typeof info.hostedBanner === "string";
-  const modeLines = { mock: hosted ? MODE_LINES.hosted : mode === null ? MODE_LINES.unknown : MODE_LINES.mock, real: realLevel === "full" ? MODE_LINES.realFull : MODE_LINES.realIdp };
+  const modeLines = { mock: hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: realLevel === "full" ? MODE_LINES.realFull : MODE_LINES.realIdp };
   const extraKey = current.startsWith(EXTRA_PREFIX) ? current.slice(EXTRA_PREFIX.length) : null;
   const sayIds = PRESENTER_TALK[extraKey ? "extra" : current] || [];
   const verticalLabel = verticalInfo?.label || vertical;
@@ -476,7 +475,7 @@ export default function App() {
       </main>
       <SignInDialog isOpen={signOpen} username={signin?.username} onClose={() => { setSignOpen(false); pendingRun.current = null; }} onSignedIn={afterSignIn} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={story?.talkTrack ?? []} />
-      <ModeModal mode={mode === "live" ? "real" : "mock"} lines={modeLines} storageKey="cal-mode" />
+      <ModeModal mode={mode === null || info === null ? null : mode === "live" ? "real" : "mock"} lines={modeLines} storageKey="cal-mode" />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/customer-agent-LAB#readme" />
     </div>
   );
