@@ -11,8 +11,10 @@ import FullPageEvidence from "./components/FullPageEvidence";
 import QuickConfig from "./components/QuickConfig";
 import SetupSidebar, { VerticalSelect } from "./components/SetupSidebar";
 import { getJson, postJson, resetWorkspace } from "./api";
-import { EXTRAS, HOSTED_REAL_NOTE, newTraceparent } from "./lib";
-import { matchPrompt, reasoningOf } from "./chat";
+import { EXTRAS, HOSTED_REAL_NOTE, newTraceparent, runKeyOf } from "./lib";
+import { useRevealedHops } from "./agent-run/useRevealedHops";
+import { nowOf } from "./agent-run/nowLine";
+import { matchPrompt, reasoningOf, replyOf } from "./chat";
 import { isHandoff } from "./handoff";
 import { chooseTab, cleanConfig, loadConfig, saveConfig, setView } from "./quickConfig";
 import { workspaceId } from "./workspace";
@@ -30,7 +32,7 @@ import "./layout.css";
 // The nav holds the agent's own areas only. An extra page joins the "More" menu beside it when a run of a use case that opens it succeeds, and
 // Reset removes it (one menu, so the shell bar stays one row however many extra pages are open).
 export const BASE_NAV = [
-  { id: "agent", label: "Agent" },
+  { id: "agent", label: "Agent run" }, // the standard's name for the first and default tab (id, hash and test ids unchanged)
   { id: "runs", label: "Run history" },
   { id: "diagram", label: "Diagram" },
   { id: "talk", label: "Talk track" },
@@ -95,6 +97,7 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [opened, setOpened] = useState({});
   const [last, setLast] = useState(null);
+  const [freshKey, setFreshKey] = useState(""); // the run just received: only it plays hop by hop; a run shown again (a pick, a persona or mode switch) appears at once
   const [runCount, setRunCount] = useState(0);
   const [view, setView_] = useState(viewFromHash());
   const [theme, setThemeState] = useState(savedTheme);
@@ -203,9 +206,17 @@ export default function App() {
   const personas = info?.personas || ["standard", "premium"];
   const result = uc ? results[resultKey(uc.id, vertical, persona, mode)] : null;
   const evRun = result?.ok ? result.body.run : null;
+  // The live reveal lives here, above the Quick Config swap and the full-page views, so a column coming back does not replay the run. Holds are terminal: the lab's
+  // approval waits are simulated and nobody answers them.
+  const evKey = runKeyOf(evRun);
+  const live = useRevealedHops({ hops: evRun?.hops || [], runKey: evKey, animate: evKey !== "" && evKey === freshKey, holds: "terminal" });
+  useEffect(() => { if (freshKey && evKey !== freshKey) setFreshKey(""); }, [evKey, freshKey]); // the fresh run is consumed once another run is on screen: coming back to it shows it at once
   // The Why line above the evidence tabs: how the turn that made this run chose its use case, then what the run did (the chat shows the reply only).
   const evTurn = evRun ? [...turns].reverse().find((t) => t.result?.ok && t.result.body.run === evRun) : null;
   const why = evRun && uc ? reasoningOf(evTurn ? { ...evTurn, uc } : { uc, how: "picked" }, evRun) : null;
+  const evReply = evRun ? (() => { try { return replyOf(evRun); } catch { return null; } })() : null;
+  const decisionText = evReply ? evReply.text || evReply.approval?.body || "" : "";
+  const saveTurns = evTurn && evReply ? [{ you: evTurn.said, who: evReply.who, text: decisionText }] : []; // the turn of the run on screen, for "Save run (JSON)"
   const cast = story?.cast || {};
   const userId = persona === "premium" ? cast.castUser2 : cast.castUser;
   const verticals = info?.verticals || [];
@@ -251,6 +262,7 @@ export default function App() {
     if (tid) patchTurn(tid, { status: "done", result: res });
     if (res.ok) {
       setLast({ run: res.body.run, ucId: u.id });
+      setFreshKey(runKeyOf(res.body.run));
       setSelHop(focusHop(res.body.run));
       if (res.body.run.kind !== "live" && Object.hasOwn(EXTRAS, u.opens)) setOpened((o) => ({ ...o, [u.opens]: { run: res.body.run, uc: u } }));
     }
@@ -324,7 +336,7 @@ export default function App() {
     dropPick();
     setRunning(false);
     const ok = await resetWorkspace().catch(() => false);
-    setResults({}); setOpened({}); setLast(null); setTurns([]); setSelHop(null); setRunCount((n) => n + 1); setModeMsg("");
+    setResults({}); setOpened({}); setLast(null); setFreshKey(""); setTurns([]); setSelHop(null); setRunCount((n) => n + 1); setModeMsg("");
     setResetSignal((n) => n + 1);
     if (viewFromHash().startsWith(EXTRA_PREFIX)) select("agent");
     await loadMode();
@@ -441,19 +453,20 @@ export default function App() {
               {!presenter && <div className="col-handle" role="separator" aria-orientation="vertical" aria-label="Resize setup sidebar" onPointerDown={onSetupHandleDown} />}
               <div className="work">
                 <AgentColumn agent={cast.castAgent} brand={cast.castBrand} userId={userId} vertical={vertical} verticalLabel={verticalLabel} stub={stub} prompts={prompts} turns={shownTurns}
-                  status={busy ? "running" : statusOf(lastTurn)} onSay={say} onHop={onHop} onPreview={preview} running={busy} />
+                  status={busy ? "running" : statusOf(lastTurn)} onSay={say} onHop={onHop} onPreview={preview} running={busy}
+                  now={evKey !== "" && (evKey === freshKey || live.playing) ? nowOf(live) : null} />
                 {qcOpen ? (
                   <QuickConfig id="quick-config" mode={mode} liveReason={liveReason} realTitle={realTitle} hostedOnly={hostedOnly} onMode={chooseMode} config={cfg}
                     brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
                     onView={(v, s) => setCfg((c) => setView(c, v, s))} onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
-                  <EvidenceColumn run={evRun} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
+                  <EvidenceColumn run={evRun} live={live} decisionText={decisionText} saveTurns={saveTurns} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
                     vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why}>
                     {uc && (
                       <details className="ucpanel" open ref={runRef} data-testid="uc-panel">
                         <summary>Use case {uc.id}: inputs, persona, Run and the raw result</summary>
-                        <RunPanel uc={uc} vertical={vertical} verticals={verticals} persona={persona} setPersona={setPersona} personas={personas} onRun={run} running={busy} result={result} mode={mode} />
+                        <RunPanel uc={uc} vertical={vertical} verticals={verticals} persona={persona} setPersona={setPersona} personas={personas} onRun={run} running={busy} result={result && (!result.ok || !evRun || live.done) ? result : null} mode={mode} />
                       </details>
                     )}
                   </EvidenceColumn>

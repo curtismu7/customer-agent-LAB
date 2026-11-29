@@ -5,7 +5,7 @@ import SequenceView from "./SequenceView";
 import MovieReel from "./MovieReel";
 import StepDetailPanel from "./StepDetailPanel";
 import ActorCard from "./ActorCard";
-import { actorOf, actorsIn } from "./lanes";
+import { actorOf, actorsIn, verdictWord, verdictState } from "./lanes";
 import { TOKENS, UC1_DENY_RUN, UC1_RUN } from "./fixtures";
 import { setJsonView } from "../components/JsonPane";
 
@@ -436,5 +436,64 @@ describe("hops not in this run", () => {
     expect(detail().textContent).toContain("No step-up: not in this run.");
     fireEvent.click(screen.getByRole("button", { name: "Previous step" }));
     expect(detail().getAttribute("aria-label")).toBe("Step 9 detail");
+  });
+});
+
+describe("Rule 24b: tokens in a step's request/response are decoded under the panes", () => {
+  const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const jwtOf = (header, claims, sig = "c2lnbmF0dXJl") => [b64(header), b64(claims), sig].join(".");
+  test("an access_token in a response body gets a decoded-token block with Header, Payload, Signature", () => {
+    const token = jwtOf({ alg: "RS256", kid: "mock-key-1" }, { sub: "travel-assistant", aud: "https://gateway.mock.example", scope: "accounts:read" });
+    const hop = { ...UC1_DENY_RUN.find((h) => h.n === 6), response: { status: 200, headers: {}, body: { access_token: token, token_type: "Bearer", expires_in: 300 } } };
+    render(<StepDetailPanel hops={[hop]} selected={6} onSelect={() => {}} />);
+    const decoded = screen.getByTestId("decoded-token");
+    expect(decoded.textContent).toMatch(/access_token/);
+    for (const h of ["Header", "Payload", "Signature"]) expect(within(decoded).getByText(h)).toBeTruthy();
+    expect(decoded.textContent).toMatch(/RS256/);
+    expect(decoded.textContent).toMatch(/travel-assistant/);
+    expect(decoded.textContent).toMatch(/accounts:read/);
+  });
+});
+
+describe("verdict words: a failure is not a refusal", () => {
+  test("an error hop reads 'failed' (bad), a deny hop still reads 'denied' (bad)", () => {
+    expect(verdictWord("error")).toBe("failed");
+    expect(verdictState("error")).toBe("bad");
+    expect(verdictWord("deny")).toBe("denied");
+    expect(verdictWord("error")).not.toBe(verdictWord("deny"));
+  });
+  test("the other verdicts keep their words and states", () => {
+    expect(verdictWord("ok")).toBe("done");
+    expect(verdictWord(undefined)).toBe("done");
+    expect(verdictWord("held")).toBe("held");
+    expect(verdictWord("obligation")).toBe("needs approval");
+    expect(verdictWord("skip")).toBe("not in this path");
+    expect(verdictState("held")).toBe("warn");
+    expect(verdictState("skip")).toBe("info");
+  });
+});
+
+describe("SequenceView castHops and actorStrip (the agent-run page)", () => {
+  test("castHops draws every lane before the first hop lands, and nothing shifts when hops arrive", () => {
+    const { rerender } = render(<SequenceView hops={[]} castHops={UC1_RUN} selected={null} onSelect={() => {}} />);
+    expect(screen.queryByTestId("sequence-empty")).toBeNull();
+    const lanes = () => [...document.querySelectorAll(".sq-lane")].map((l) => l.dataset.actor);
+    expect(lanes()).toEqual(actorsIn(UC1_RUN));
+    rerender(<SequenceView hops={UC1_RUN.slice(0, 2)} castHops={UC1_RUN} selected={null} onSelect={() => {}} />);
+    expect(lanes()).toEqual(actorsIn(UC1_RUN));
+  });
+  test("without castHops nothing changes: no hops is the empty state, lanes follow the hops shown", () => {
+    const { rerender } = render(<SequenceView hops={[]} selected={null} onSelect={() => {}} />);
+    expect(screen.getByTestId("sequence-empty")).toBeInTheDocument();
+    rerender(<SequenceView hops={UC1_RUN.slice(0, 2)} selected={null} onSelect={() => {}} />);
+    expect([...document.querySelectorAll(".sq-lane")].map((l) => l.dataset.actor)).toEqual(actorsIn(UC1_RUN.slice(0, 2)));
+  });
+  test("actorStrip={false} drops the actor chips; the lane boxes still open the actor card", () => {
+    const { rerender } = render(<SequenceView hops={UC1_RUN} selected={null} onSelect={() => {}} />);
+    expect(document.querySelectorAll(".sq-actor").length).toBe(actorsIn(UC1_RUN).length);
+    rerender(<SequenceView hops={UC1_RUN} selected={null} onSelect={() => {}} actorStrip={false} />);
+    expect(document.querySelectorAll(".sq-actor").length).toBe(0);
+    fireEvent.click(screen.getAllByRole("button", { name: /actor details/ })[0]);
+    expect(document.querySelector(".ev-actorcard-dialog, [data-testid=actor-card]")).not.toBeNull();
   });
 });
