@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import SequenceView from "../evidence/SequenceView";
 import MovieReel from "../evidence/MovieReel";
 import StepDetailPanel from "../evidence/StepDetailPanel";
+import { ACTORS } from "../evidence/lanes";
 import DiagramView from "./DiagramView";
 import TokenView from "./TokenView";
 import { DIAGRAMS, VIEWS, VIEW_LABEL } from "../quickConfig";
@@ -82,6 +83,17 @@ export default function EvidenceColumn({ run, selHop, onSelect, config, onTab, o
   const hops = run?.hops || [];
   const tabs = VIEWS.filter((v) => DIAGRAMS.includes(v) || config.views.tokens === "embedded");
   const tab = tabs.includes(config.tab) && (config.tab === "tokens" || config.views[config.tab] === "embedded") ? config.tab : null;
+  // Evidence starter (UI standard amendment 1, owner 2026-11-28): before the first run the column is not blank —
+  // a starter card (the cast of a run) above the tabs, and each embedded view shows its starter line. The cast is
+  // six ids the shared lanes.js knows; a lab whose table names one differently drops it rather than crashing.
+  const starter = !run && !showHandoff;
+  const CAST = ["browser", "pingone", "idp", "agent", "gateway", "authorize", "mcp"].filter((id) => ACTORS[id]).slice(0, 6);
+  const STARTER = {
+    sequence: "The sequence diagram draws here: one lane per actor, one arrow per hop of the run.",
+    reel: "The movie reel fills here: one numbered frame per hop, click a frame for the actual call.",
+    topology: "The delegation chain draws here: sign-in to consent to exchange to gateway to tool.",
+    tokens: "The tokens of a run appear here raw and decoded: user, agent, delegated. Client secrets and passwords never reach this page.",
+  };
   return (
     <section className="evcol" aria-label="Evidence" data-testid="evidence-column">
       <header className="evcol__head">
@@ -90,6 +102,23 @@ export default function EvidenceColumn({ run, selHop, onSelect, config, onTab, o
         <span className="spacer" />
         <button type="button" onClick={() => onFull("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button>
       </header>
+      {starter && (
+        <div className="ev-starter" data-testid="evidence-starter">
+          <p className="kicker">What you will see after the first run</p>
+          <ul className="ev-starter__cast" aria-label="The actors of a run">
+            {CAST.map((id) => {
+              const a = ACTORS[id];
+              return (
+                <li key={id} className="ev-starter__actor" style={{ "--lane": `var(--lane-${a.lane})` }}>
+                  <span className="ev-ini" aria-hidden="true">{a.initials}</span>
+                  <span><b>{a.label}</b></span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="muted">Pick a prompt in the agent column and press Run: the decision card, the diagram of every hop and the tokens land here, step by step.</p>
+        </div>
+      )}
       {showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : (
         <>
           {/* A Here + go deeper use case: the lab that covers this run in depth (moved out of the chat, owner 2026-11-09). */}
@@ -112,7 +141,7 @@ export default function EvidenceColumn({ run, selHop, onSelect, config, onTab, o
             {tab === "tokens" && (
               <div data-testid="evidence-tokens">
                 <p className="muted">The tokens this run used, raw and decoded. {run?.kind === "real" ? <>Every one is a REAL token <Tag state="ok">REAL</Tag> from your PingOne environment, shown raw for teaching; they expire in minutes. Client secrets and your password are never sent to this page.</> : run?.mode === "live" ? "A live token is masked: the server never sends its raw value." : <>Every one is a MOCK token <Tag state="info">MOCK</Tag> issued by this lab and signed with a public mock key; showing it raw is the point (education).</>}</p>
-                {run ? <TokenView tokens={run.tokens} /> : <p className="muted">Run a use case to see its tokens.</p>}
+                {run ? <TokenView tokens={run.tokens} /> : <p className="ev-empty" data-testid="tokens-starter">{STARTER.tokens}</p>}
               </div>
             )}
           </div>
