@@ -895,9 +895,9 @@ describe("agent-run: the default tab and everything the lab had", () => {
     const input = screen.getByTestId("composer-input");
     await u.click(input);
     await u.keyboard("{ArrowUp}");
-    expect(input.value).toBe("show my balance");
+    expect(input.value).toBe("show my itinerary");
     await u.keyboard("{ArrowUp}");
-    expect(input.value).toBe("show my balance"); // the synthetic turn is not in the walk
+    expect(input.value).toBe("show my itinerary"); // the synthetic turn is not in the walk
     expect(promptsOf([{ id: 1, said: "a", how: "scripted" }, { id: 2, said: "Run UC1 (picked from the list)", how: "picked" }, { id: 3, status: "note", said: "Back from x" }])).toEqual(["a"]);
   });
 
