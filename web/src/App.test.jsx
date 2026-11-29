@@ -128,7 +128,7 @@ describe("run view", () => {
     await u.selectOptions(screen.getByTestId("persona"), "premium");
     await runIt(u);
     const post = api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC1");
-    expect(post.body).toEqual({ vertical: "banking", persona: "premium" });
+    expect(post.body).toEqual({ vertical: "airlines", persona: "premium" });
     expect(post.headers.traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
     expect(screen.getByTestId("outcome").textContent).toBe("PERMIT");
     expect(screen.getByTestId("matches").textContent).toBe("engine result matches the catalog label");
@@ -138,7 +138,7 @@ describe("run view", () => {
     const token = screen.getByTestId("token");
     expect(within(token).getByTestId("mock-tag").textContent).toBe("MOCK");
     expect(within(token).getByTestId("token-raw").textContent).toBe(RAW);
-    expect(within(token).getByTestId("token-claims").textContent).toContain('"sub": "alex.morgan"');
+    expect(within(token).getByTestId("token-claims").textContent).toContain('"sub": "emma.hartley"');
   });
 
   test("every JSON pane has a Form | JSON toggle: Form lists claim and value with the important ones marked, JSON is the exact text, and one choice covers every pane", async () => {
@@ -148,7 +148,7 @@ describe("run view", () => {
     await runIt(u);
     const claims = within(screen.getByTestId("token")).getByTestId("token-claims");
     expect(claims.tagName).toBe("DIV"); // a form, not a <pre>
-    expect(claims.textContent).toContain("alex.morgan");
+    expect(claims.textContent).toContain("emma.hartley");
     expect(claims.textContent).not.toContain('"sub"');
     expect(claims.querySelector('[data-hot="true"]')).not.toBeNull(); // sub (a default important claim) is marked
     const toggles = screen.getAllByRole("button", { name: "JSON" });
@@ -157,7 +157,7 @@ describe("run view", () => {
     await u.click(toggles[0]);
     const pane = within(screen.getByTestId("token")).getByTestId("token-claims");
     expect(pane.tagName).toBe("PRE");
-    expect(pane.textContent).toContain('"sub": "alex.morgan"');
+    expect(pane.textContent).toContain('"sub": "emma.hartley"');
     expect(document.querySelectorAll("div.json--form")).toHaveLength(0); // one choice for the whole page: no pane is left on Form
   });
 
@@ -287,7 +287,7 @@ describe("extra pages (opens)", () => {
     expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("tab-more");
     expect(screen.getByTestId("nav-more").value).toBe("page-consent");
     expect(page.textContent).toMatch(/Opened by UC1/);
-    expect(page.textContent).toMatch(/chat chip: "show my balance"/);
+    expect(page.textContent).toMatch(/chat chip: "show my itinerary"/);
     expect(within(page).getAllByTestId("hop").map((h) => h.textContent)).toEqual([expect.stringContaining("Hop 1 sign-in"), expect.stringContaining("Hop 2 consent")]);
     expect(window.location.hash).toBe("#page-consent");
     await u.click(screen.getByTestId("reset"));
@@ -547,11 +547,11 @@ describe("fix pass 2026-11-01", () => {
     expect(screen.getByTestId("persona").value).toBe("premium");
     expect(screen.getByTestId("lab-inputs").textContent).toMatch(/persona.*premium/);
     await runIt(u);
-    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC21").body).toEqual({ vertical: "banking", persona: "premium" });
+    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC21").body).toEqual({ vertical: "airlines", persona: "premium" });
     await u.click(screen.getByTestId("uc-UC9"));
     expect(screen.getByTestId("persona").value).toBe("standard");
     await runIt(u);
-    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC9").body).toEqual({ vertical: "banking", persona: "standard" });
+    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC9").body).toEqual({ vertical: "airlines", persona: "standard" });
     await u.click(screen.getByTestId("uc-UC21"));
     await u.selectOptions(screen.getByTestId("persona"), "standard");
     expect(screen.getByTestId("persona").value).toBe("standard");

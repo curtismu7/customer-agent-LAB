@@ -6,7 +6,7 @@ import Turn from "./Turn";
 
 const STATUS = { idle: ["Ready", "info"], running: ["Running", "info"], waiting: ["Waiting for you", "warn"], handoff: ["Ready to hand off", "info"], done: ["Done", "ok"], refused: ["Refused", "bad"] };
 
-// "Banking · Fabrikam Bank": the vertical's name, then its brand when that says something more.
+// "Airlines · AirGuard Airlines": the vertical's name, then its brand when that says something more.
 export const verticalHeading = (id, label) => {
   const name = String(id || "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
   return label && label.toLowerCase() !== name.toLowerCase() ? `${name} · ${label}` : name || label || "";
@@ -34,7 +34,7 @@ export function WhatToType({ prompts, vertical, verticalLabel, stub, onSay, disa
   return (
     <section className="wtt" aria-label={`What to type, ${heading}`} data-testid="what-to-type">
       <p className="kicker" data-testid="wtt-heading">What to type · {heading}</p>
-      {stub ? <p className="muted" data-testid="wtt-stub">{heading}: no demo pack yet. Pick Banking, Healthcare or Retail to chat.</p> : prompts.length === 0 ? <p className="muted">Loading the prompts...</p> : (
+      {stub ? <p className="muted" data-testid="wtt-stub">{heading}: no demo pack yet. Pick Airlines, Banking, Healthcare or Retail to chat.</p> : prompts.length === 0 ? <p className="muted">Loading the prompts...</p> : (
         <div className="wtt__groups">
           <Chips list={here} onSay={onSay} disabled={disabled} label="Runs here" testId="wtt-here" />
           {away.length > 0 && <>

@@ -10,6 +10,7 @@ import { fill, personaOf, roleOf, toolFor } from './cast.js';
 import { LABELS } from './data.js';
 import { verifyMockJwt, signMockJwt, tokenView } from './mockjwt.js';
 import { GATEWAY, decide, edgePolicy } from './policy.js';
+import { localize } from './routes.js';
 import { PROBE_DENIED, proposalFor, replyFor } from './replies.js';
 import { situationOf } from './situations.js';
 import { formatTraceparent, newTrace } from './trace.js';
@@ -493,7 +494,9 @@ export function liveNote(uc) {
   return { status: 'idp-only', message: 'Live mode runs the identity-provider hops only (discovery and the agent token); the rest of this use case is not run live.' };
 }
 
-export function runUseCase(uc, input) {
+// The use case reaches the engine in the vertical's own words (routes.js `localize`): the title, the narration and the prompt hop never carry another pack's text.
+export function runUseCase(catalogUc, input) {
+  const uc = localize(catalogUc, input.vertical);
   const base = { schema: 'customer-agent-run/1', mode: 'mock', useCase: { id: uc.id, track: uc.track, title: uc.title, maturity: uc.maturity, flag: uc.flag }, vertical: input.vertical, expectedOutcome: uc.expectedOutcome, live: liveNote(uc), labSimulated: uc.maturity === 'needs-build' };
   if (!isFlow(uc)) {
     // Guided use case: the product shows its own page; the lab opens it and does not recompute the outcome (it is the catalog's label).

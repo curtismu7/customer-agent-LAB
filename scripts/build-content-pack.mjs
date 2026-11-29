@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_CAST } from '../server/src/cast.js';
+import { DEFAULT_CAST, DEFAULT_VERTICAL } from '../server/src/cast.js';
 import { buildStory } from '../server/src/story.js';
 import { MANIFEST, TRACKS } from '../server/src/manifest.js';
 
@@ -24,7 +24,7 @@ const TRACK_BLURB = {
 };
 
 export function buildPack() {
-  const story = buildStory(DEFAULT_CAST, 'banking');
+  const story = buildStory(DEFAULT_CAST, DEFAULT_VERTICAL);
   const sid = (n) => `S${String(n).padStart(2, '0')}`;
   const tracks = Object.keys(TRACKS);
   const why = story.talkTrack.find((t) => t.id === 'why-customer-agent').say;
@@ -35,7 +35,7 @@ export function buildPack() {
     version,
     demo: { id: 'customer-agent-lab', name: 'Customer Agent LAB', catalog: 'D24', baseUrl: 'http://localhost:5600', doctor: '/api/health', tags: ['customer-agent', 'token-exchange', 'act-claim', 'authorize', 'gateway', 'step-up', 'hitl', 'ciba', 'attacks', 'simulated'] },
     glossary: [
-      { id: 'customer-agent', term: 'Customer-facing agent', definition: `An AI agent that acts for a customer: it asks for a balance, a transfer, an order. ${NOTE}`, aliases: ['customer agent'] },
+      { id: 'customer-agent', term: 'Customer-facing agent', definition: `An AI agent that acts for a customer: it asks for an itinerary, a refund, a flight status. ${NOTE}`, aliases: ['customer agent'] },
       { id: 'delegation', term: 'Delegation with an act claim', definition: `RFC 8693 token exchange mints a delegated token whose sub is the customer and whose act claim names the agent. Delegation, not impersonation. ${NOTE}`, aliases: ['act claim', 'on behalf of'] },
       { id: 'consent', term: 'Consent (may_act)', definition: `The customer lets a named agent act for them before the exchange. ${NOTE}`, aliases: ['may_act'] },
       { id: 'authorize-decision', term: 'Authorize decision', definition: `A policy decision on every call: PERMIT, DENY, or an obligation (step-up, human approval, CIBA). The lab's thresholds are lab-invented, fitted to the catalog's example amounts. ${NOTE}`, aliases: ['PDP'] },
@@ -52,7 +52,7 @@ export function buildPack() {
     cards: [
       ...tracks.map((t, i) => ({ id: `try-${t}`, label: `${t[0].toUpperCase()}${t.slice(1)} track (${TRACKS[t]} use cases)`, description: `${TRACK_BLURB[t]} ${NOTE}`, group: 'try-it', action: { type: 'route', href: `/#track-${t}` }, terms: ['customer-agent'], story: sid(i + 1) })),
       { id: 'try-delegation', label: 'Run delegated access (UC1)', description: 'Sign in as the mock customer, consent, exchange, gateway check, authorize, dispatch: seven hops, each with its raw request and response.', group: 'try-it', action: { type: 'route', href: '/#run-UC1' }, terms: ['delegation', 'consent', 'gateway-check'] },
-      { id: 'try-step-up', label: 'Run the step-up use case (UC7)', description: 'A larger transfer returns a step-up obligation and the write is held. Thresholds are lab-invented.', group: 'try-it', action: { type: 'route', href: '/#run-UC7' }, terms: ['authorize-decision', 'step-up-hitl'] },
+      { id: 'try-step-up', label: 'Run the step-up use case (UC7)', description: 'A larger refund returns a step-up obligation and the write is held. Thresholds are lab-invented.', group: 'try-it', action: { type: 'route', href: '/#run-UC7' }, terms: ['authorize-decision', 'step-up-hitl'] },
       { id: 'try-replay', label: 'Run the DPoP replay attack (UC12)', description: 'The first proof is accepted and the replay is refused with 401. Needs the live feature ff_dpop; runs in mock here.', group: 'try-it', action: { type: 'route', href: '/#run-UC12' }, terms: ['gateway-check'] },
       { id: 'concept-why-customer-agent', label: 'Why it matters: a customer-facing agent that cannot overreach', description: why, group: 'concept', action: { type: 'route', href: '/#talk' }, terms: ['customer-agent', 'delegation', 'authorize-decision'] },
       { id: 'concept-live-mode', label: 'Mock and live', description: 'Mock runs a whole use case offline. Live, which the owner switches on, reaches the identity provider only and lists what it did not run. UNVERIFIED on a real tenant.', group: 'concept', action: { type: 'route', href: '/#talk' }, terms: ['live-mode'] },

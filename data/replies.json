@@ -2,6 +2,11 @@
  "schema": "customer-agent-replies/1",
  "about": "What the agent says in the chat after a MOCK tool call, per vertical and per tool, plus what it says when a write is held for approval. Every value is LAB-INVENTED and fixed per vertical and persona, so a run repeats exactly; nothing here is a real balance, order or record (the simulation banner and the MOCK labels stay on every page). {{name}} is filled from the vertical's cast (server/src/cast.js), the values below (persona first, then common), the run's amount and the tool arguments. A vertical reply wins over a shared one; a tool with neither gets the fallback. A test proves every tool any vertical runs has a reply and every {{name}} is filled.",
  "values": {
+  "airlines": {
+   "common": { "defaultAmount": 250, "fee": "$75.00", "requestId": "CFW-318", "flight": "AG 214", "city": "Denver", "day": "Friday", "gate": "B12", "departTime": "8:15 am", "flightStatus": "on time", "rebookFlight": "AG 560 to Boston", "rebookDay": "Saturday" },
+   "standard": { "tripCount": "2", "trip1": "AG 214 to Denver on Friday, seat 14C", "trip2": "AG 560 to Boston on December 4, seat 22A", "miles": "18,400 miles", "tier": "silver", "passportLast4": "4471", "cardLast4": "4821" },
+   "premium": { "tripCount": "2", "trip1": "AG 704 to Paris on November 28, seat 2A", "trip2": "AG 214 to Denver on Friday, seat 3C", "miles": "96,200 miles", "tier": "gold", "passportLast4": "9036", "cardLast4": "3318" }
+  },
   "banking": {
    "common": { "defaultAmount": 250, "fee": "$15.00", "mortgageDue": "December 1" },
    "standard": { "checking": "$4,250.00", "savings": "$12,800.00", "mortgageBalance": "$312,450.00", "mortgageRate": "5.25% fixed", "mortgagePayment": "$1,985.00", "portfolioValue": "$86,300.00", "portfolioChange": "up 2.4% this month", "portfolioMix": "60% stocks, 30% bonds and 10% cash", "accountLast4": "4821" },
@@ -25,6 +30,16 @@
    "code_search": "I found 3 matches in the code base; the closest one is in the accounts service.",
    "redeem_miles": "Done: 25,000 miles redeemed for a $250.00 travel credit.",
    "book_airline_flight": "Booked: your flight leaves Friday at 8:15 am, and the confirmation code is LAB7Q2."
+  },
+  "airlines": {
+   "get_itinerary": "You have {{tripCount}} upcoming trips: {{trip1}}; and {{trip2}}. You also have {{miles}} in your SkyMiles account.",
+   "issue_refund": "Done: {{amount}} refunded to your original payment method for the cancelled flight.",
+   "request_rebooking": "Your rebooking is ready: {{rebookFlight}} leaves {{rebookDay}} at {{departTime}}, and your original seat is held until you confirm.",
+   "get_member_profile": "Your SkyMiles profile is on file: {{tier}} tier, {{miles}}, passport ending {{passportLast4}} and a card ending {{cardLast4}}. Full numbers stay masked in chat.",
+   "get_flight_status": "Your flight {{flight}} to {{city}} is {{flightStatus}}: it leaves from gate {{gate}} at {{departTime}}.",
+   "list_airports": "The nearest airports are Lakeside Regional (LKR), 14 miles away, and Riverton International (RVT), 17 miles away. {{castBrand}} flies from both.",
+   "request_change_fee_waiver": "I've filed request {{requestId}} to waive the {{fee}} change fee on your booking. I can't grant it myself; a {{castBrand}} service agent will review it.",
+   "code_search": "I found 3 matches in the code base; the closest one is in the booking service."
   },
   "banking": {
    "get_account_balance": "Your checking balance is {{checking}}, and your savings balance is {{savings}}.",
@@ -53,6 +68,7 @@
   }
  },
  "proposals": {
+  "airlines": { "issue_refund": "I'm ready to refund {{amount}} for your cancelled flight." },
   "banking": { "create_transfer": "I'm ready to move {{amount}} from checking to savings." },
   "healthcare": { "pay_bill": "I'm ready to pay {{amount}} toward your patient bill." },
   "retail": { "checkout": "I'm ready to check out {{amount}} with store credit." }

@@ -175,7 +175,7 @@ try {
       await t('nav-agent').click();
       await t('vertical').selectOption('government'); await pick('UC1'); await t('run').click(); await t('refusal').waitFor();
       check((await t('refusal').getAttribute('data-code')) === 'vertical_stub' && (await t('refusal').innerText()).includes('Not built'), `${tag}: a stub vertical shows the honest not built state (HTTP 501)`);
-      await t('vertical').selectOption('banking');
+      await t('vertical').selectOption('airlines');
       // The shared TopMenu names the Real option mode-real; with no .env the option is disabled and its title says what to fill in.
       const realOpt = page.getByTestId('mode-real');
       await page.waitForFunction(() => document.querySelector('[data-testid="mode-real"]')?.disabled === true);
@@ -258,14 +258,14 @@ try {
       await t('theme-select').selectOption(scheme);
       check(await oneRow(), `${tag}: the shell bar is one row`);
       const wtt = await t('what-to-type').innerText();
-      check((await t('wtt-heading').innerText()).toUpperCase() === 'WHAT TO TYPE · BANKING · FABRIKAM BANK' && wtt.includes('show my balance'), `${tag}: What to type names the vertical and lists its prompts`);
+      check((await t('wtt-heading').innerText()).toUpperCase() === 'WHAT TO TYPE · AIRLINES · AIRGUARD AIRLINES' && wtt.includes('show my itinerary'), `${tag}: What to type names the vertical and lists its prompts`);
       check((await t('wtt-away').getByRole('button').count()) >= 1 && wtt.toLowerCase().includes('opens its own app'), `${tag}: What to type has an Opens its own app group`);
 
       await t('wtt-UC1').click(); await t('turn-answer').waitFor(); await sleep(300);
       // a chat turn is the message and one reply (owner 2026-11-09): no reasoning, token cards or hop pills; those stay in the evidence column
       const lastTurn = () => page.getByTestId('turn').last();
       const onlyReply = async () => { const tx = await lastTurn().innerText(); return (await lastTurn().getByRole('button', { name: /^Hop \d/ }).count()) === 0 && !/Reasoning|Tokens used|Step 1|routing table/i.test(tx); };
-      check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AGENT' && (await lastTurn().getByTestId('turn-answer-text').innerText()) === 'Your checking balance is $4,250.00, and your savings balance is $12,800.00.', `${tag}: UC1 is the message and the agent's answer only, a real sentence with lab-invented amounts`);
+      check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AGENT' && (await lastTurn().getByTestId('turn-answer-text').innerText()) === 'You have 2 upcoming trips: AG 214 to Denver on Friday, seat 14C; and AG 560 to Boston on December 4, seat 22A. You also have 18,400 miles in your SkyMiles account.', `${tag}: UC1 is the message and the agent's answer only, a real sentence with lab-invented amounts`);
       // go deeper and the use case panel are in the evidence column, not the chat (owner 2026-11-09)
       check((await lastTurn().getByTestId('go-deeper').count()) === 0 && (await t('agent-column').getByTestId('uc-panel').count()) === 0 && (await t('evidence-column').getByTestId('go-deeper').innerText()).toLowerCase().includes('go deeper in') && (await t('evidence-column').getByTestId('uc-panel').count()) === 1, `${tag}: go deeper and the use case panel sit in the evidence column, not the reply`);
       check((await t('evidence-why').innerText()).includes('Matched your words to UC1') && (await t('evidence-count').innerText()).startsWith('UC1 ·'), `${tag}: the reasoning and the hops are in the evidence column`);
@@ -323,7 +323,7 @@ try {
       check((await page.getByRole('dialog').count()) === 0, `${tag}: Escape closes the actor card`);
       await t('wtt-UC7').click(); await t('turn-approval').waitFor();
       check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AUTHORIZE', `${tag}: the step-up hold is labelled Authorize and carries no reasoning or pills`);
-      check((await lastTurn().getByTestId('turn-approval-say').innerText()) === "I'm ready to move $600 from checking to savings.", `${tag}: the held $600 transfer says what the agent is ready to do, with the amount`);
+      check((await lastTurn().getByTestId('turn-approval-say').innerText()) === "I'm ready to refund $600 for your cancelled flight.", `${tag}: the held $600 refund says what the agent is ready to do, with the amount`);
       check(!/mock result of|Here is what I found/.test(await t('agent-column').innerText()), `${tag}: nothing in the chat says mock result of`);
       check(await oneRow(), `${tag}: the shell bar is still one row after a second extra page`);
       check((await page.evaluate(() => [...document.querySelectorAll('[data-testid="nav-more"] option')].length)) === 3, `${tag}: both extra pages are in the More menu`);
@@ -373,12 +373,12 @@ try {
     const t = (id) => page.getByTestId(id);
     await page.goto(`${base}/`); await t('wtt-UC1').waitFor();
     check((await t('nav-page-a2a').count()) === 0, `${tag}: no Agent to agent page before a run`);
-    await t('composer-input').fill('hand off to a specialist'); await t('composer-send').click();
+    await t('composer-input').fill('hand my trip to the rebooking specialist'); await t('composer-send').click();
     const turn = page.getByTestId('turn').last();
     await turn.getByTestId('turn-answer').waitFor();
-    check((await turn.getAttribute('data-status')) === 'done' && (await turn.getByTestId('handoff-card').count()) === 0, `${tag}: "hand off to a specialist" runs UC2 here (no hand-off card)`);
+    check((await turn.getAttribute('data-status')) === 'done' && (await turn.getByTestId('handoff-card').count()) === 0, `${tag}: "hand my trip to the rebooking specialist" runs UC2 here (no hand-off card)`);
     check((await turn.getByTestId('go-deeper').count()) === 0 && (await t('evidence-column').getByTestId('go-deeper').textContent()).includes('Go deeper in a2a-lab'), `${tag}: the evidence column (not the reply) offers going deeper in a2a-lab`);
-    check((await turn.getByTestId('turn-answer-text').innerText()).startsWith('Your portfolio is worth $86,300.00'), `${tag}: UC2's reply is the portfolio summary`);
+    check((await turn.getByTestId('turn-answer-text').innerText()).startsWith('Your rebooking is ready: AG 560 to Boston leaves Saturday'), `${tag}: UC2's reply is the rebooking`);
     check((await t('nav-page-a2a').innerText()) === 'Agent to agent', `${tag}: the Agent to agent page is in the More menu`);
     await t('nav-more').selectOption('page-a2a');
     const a2a = t('extra-a2a');
@@ -485,6 +485,8 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-testid="mode-real"]')?.disabled === false);
     await t('mode-select').selectOption('real'); await page.waitForFunction(() => document.querySelector('[data-testid="mode"]').textContent.includes('real: sign-in, token exchange, Agent Gateway'));
     check(await t('sign-in').isVisible(), `${tag}: Real shows the Sign in button`);
+    // The SE MCP tools are the banking pack's names (realGate.js SE_MCP_TOOLS): an airlines run stays Mock in Real mode, so the full Real flow runs in Banking.
+    await t('vertical').selectOption('banking');
     await t('search').fill('UC1'); await page.locator('[data-testid="uc-UC1"]').click(); await t('search').fill('');
     await t('run').click();
     await t('signin-dialog').waitFor();

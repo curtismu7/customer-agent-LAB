@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { hostCheck, sameOriginWrites, liveRefusal, mockSignInRefusal, notConfiguredText, allowedExtraHosts, trustedProxyHeaders } from './safety.js';
 import { createHealth } from './health.js';
-import { DEFAULT_VERTICAL, isFullVertical, isKnownVertical, isPersona, loadCast, verticalList, PERSONAS } from './cast.js';
+import { DEFAULT_VERTICAL, canonicalVertical, isFullVertical, isKnownVertical, isPersona, loadCast, verticalList, PERSONAS } from './cast.js';
 import { defaultMode, isHosted, modeOf, MODES } from './config.js';
 import { HOSTED_BANNER } from './data.js';
 import { buildStory } from './story.js';
@@ -27,7 +27,7 @@ import { createReal, RealRefused, REDIRECT_URI } from './real.js';
 import { realGate } from './realGate.js';
 import { buildRunRecord, newRunId } from './runObs.js';
 import { shelfInfo } from './shelfLink.js';
-import { promptsFor, routeOf } from './routes.js';
+import { localize, promptsFor, routeOf } from './routes.js';
 import { createBrain, REASONS } from './brain.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -40,7 +40,7 @@ const KEYS = Object.freeze({ run: ['vertical', 'persona', 'mode', 'brain', 'said
 // lab opens the product's page and does not compute the outcome) or computed by the engine. `labInputs` are the lab-invented numbers and events fed to the engine (empty for most).
 // `route` says where the use case runs (data/handoff.json): Here, Here + go deeper, Hand off (another standalone app) or Guide.
 // `realGate`: whether full Real runs this use case (realGate.js), or the fixed reason it stays Mock in Real mode.
-const view = (uc, cast) => ({ ...uc, tool: uc.primaryTool ? toolFor(cast, uc.primaryTool) : null, live: liveNote(uc), guided: !isFlow(uc), labInputs: { ...situationOf(uc.id) }, route: { ...routeOf(uc.id) }, realGate: realGate(uc, cast) });
+const view = (catalogUc, cast, vertical) => { const uc = localize(catalogUc, vertical); return { ...uc, tool: uc.primaryTool ? toolFor(cast, uc.primaryTool) : null, live: liveNote(uc), guided: !isFlow(uc), labInputs: { ...situationOf(uc.id) }, route: { ...routeOf(uc.id) }, realGate: realGate(uc, cast) }; };
 
 export const REAL_LABELS = {
   full: 'Real: sign-in (pi.flow), agent token, token exchange and the Agent Gateway',
@@ -111,7 +111,7 @@ export function createApp({
   const verticalOf = (v, res) => {
     if (v === undefined) return DEFAULT_VERTICAL;
     if (!isKnownVertical(v)) { res.status(400).json({ error: 'bad_vertical', detail: 'vertical is not one of the listed ids' }); return null; }
-    return v;
+    return canonicalVertical(v);
   };
 
   // A Real run (full or identity provider only) joins the workspace's history. The network calls are done outside the workspace lock; the cap is
@@ -171,7 +171,7 @@ export function createApp({
     if (track !== undefined && !(typeof track === 'string' && Object.hasOwn(TRACKS, track))) return res.status(400).json({ error: 'bad_track', detail: 'track is not one of the eight tracks' });
     const cast = loadCast(configFile, isFullVertical(v) ? v : DEFAULT_VERTICAL);
     const tracks = Object.keys(TRACKS).filter((t) => track === undefined || t === track).map((t) => {
-      const items = MANIFEST.usecases.filter((u) => u.track === t).map((u) => view(u, cast));
+      const items = MANIFEST.usecases.filter((u) => u.track === t).map((u) => view(u, cast, v));
       return { track: t, count: items.length, usecases: items };
     });
     res.json({ schema: 'customer-agent-usecases/1', vertical: v, pack: isFullVertical(v) ? 'full' : 'stub', total: tracks.reduce((n, t) => n + t.count, 0), source: MANIFEST.source, meta: MANIFEST.meta, tracks });
@@ -209,7 +209,7 @@ export function createApp({
     const uc = findUseCase(req.params.id);
     if (!uc) return res.status(404).json({ error: 'unknown_use_case' });
     const v = verticalOf(req.query.vertical, res); if (!v) return;
-    res.json({ vertical: v, usecase: view(uc, loadCast(configFile, isFullVertical(v) ? v : DEFAULT_VERTICAL)) });
+    res.json({ vertical: v, usecase: view(uc, loadCast(configFile, isFullVertical(v) ? v : DEFAULT_VERTICAL), v) });
   });
 
   // The Sign in dialog (full Real). GET: whether sign-in is available, who is signed in, and the username to prefill (from CAL_DEMO_USERNAME).
@@ -305,9 +305,10 @@ export function createApp({
       noStore(res);
       if (!strict(req, res, KEYS.run)) return;
       const body = bodyOf(req);
-      const uc = findUseCase(req.params.id);
-      if (!uc) return res.status(404).json({ error: 'unknown_use_case' });
+      const catalogUc = findUseCase(req.params.id);
+      if (!catalogUc) return res.status(404).json({ error: 'unknown_use_case' });
       const vertical = verticalOf(body.vertical, res); if (!vertical) return;
+      const uc = localize(catalogUc, vertical);
       if (body.persona !== undefined && !isPersona(body.persona)) return res.status(400).json({ error: 'bad_persona', detail: 'persona must be standard or premium' });
       // The brain the browser actually used and what the visitor typed (or the chip text). `said` is data: it goes on the prompt hop only, cleaned
       // first like all free text (zero-width and bidi removed, control characters to spaces, every credential shape masked, long-blob included).

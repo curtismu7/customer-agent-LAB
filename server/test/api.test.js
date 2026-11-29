@@ -73,11 +73,15 @@ test('GET /api/usecases is grouped by track, all 87, filterable by track and ver
   await withServer(async (url) => {
     const j = await (await get(url, '/api/usecases')).json();
     assert.equal(j.total, 87); assert.deepEqual(j.tracks.map((t) => [t.track, t.count]), Object.entries(TRACKS));
-    assert.equal(j.vertical, 'banking'); assert.equal(j.pack, 'full'); assert.match(j.source.commit, /^[0-9a-f]{40}$/);
+    assert.equal(j.vertical, 'airlines'); assert.equal(j.pack, 'full'); assert.match(j.source.commit, /^[0-9a-f]{40}$/);
     const hc = await (await get(url, '/api/usecases?vertical=healthcare&track=controls')).json();
     assert.equal(hc.total, 16); assert.equal(hc.tracks.length, 1);
     assert.equal(hc.tracks[0].usecases.find((u) => u.id === 'UC6').tool, 'pay_bill');
-    assert.equal(j.tracks[2].usecases.find((u) => u.id === 'UC6').tool, 'create_transfer');
+    assert.equal(j.tracks[2].usecases.find((u) => u.id === 'UC6').tool, 'issue_refund');
+    const bk = await (await get(url, '/api/usecases?vertical=banking&track=controls')).json();
+    assert.equal(bk.vertical, 'banking'); assert.equal(bk.tracks[0].usecases.find((u) => u.id === 'UC6').tool, 'create_transfer');
+    const alias = await (await get(url, '/api/usecases?vertical=airline&track=controls')).json();
+    assert.equal(alias.vertical, 'airlines', 'the old id airline is an alias'); assert.equal(alias.tracks[0].usecases.find((u) => u.id === "UC6").tool, 'issue_refund');
     const stub = await (await get(url, '/api/usecases?vertical=government')).json();
     assert.equal(stub.pack, 'stub'); assert.equal(stub.total, 87);
     const one = await (await get(url, '/api/usecases/UC12')).json();

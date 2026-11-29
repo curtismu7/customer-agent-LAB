@@ -1,7 +1,7 @@
 // Small, hand-written API answers for the web tests. The shapes match what server/src/app.js sends (the server tests pin those shapes).
 const uc = (over) => ({
   id: "UC1", track: "foundations", title: "Delegated access (consent only)", buyerStory: "Every agent action must trace back to a real human's consent.",
-  pingOneSolution: "After the user consents, token exchange mints a delegated token carrying act.", trigger: { type: "chip", text: "show my balance" },
+  pingOneSolution: "After the user consents, token exchange mints a delegated token carrying act.", trigger: { type: "chip", text: "show my itinerary" },
   expectedOutcome: "PERMIT", evidence: { tokenChain: [], activity: [] }, maturity: "works", productRoles: { idp: "Mints the delegated token.", gw: "Validates it." },
   primaryTool: "get_account_balance", needs: ["idp", "gw"], flag: null, opens: "consent", linkOut: null, tool: "get_account_balance",
   live: { status: "idp-only", message: "Live mode runs the identity-provider hops only." }, guided: false, labInputs: {}, ...over,
@@ -15,22 +15,22 @@ export const USECASES = [
   uc({ id: "UC-LEARN2", title: "PingOne MCP inspector walkthrough", track: "learn", opens: "learning-link", expectedOutcome: "GUIDED_LEARNING", trigger: { type: "link", path: "/pingone-mcp" }, guided: true, linkOut: "pingone-mcp-inspector", needs: [] }),
 ];
 export const TRACK_ORDER = ["foundations", "learn", "controls", "hitl", "demo", "attacks", "tools", "nhi"];
-export const catalog = (vertical = "banking") => ({
-  schema: "customer-agent-usecases/1", vertical, pack: ["banking", "healthcare", "retail"].includes(vertical) ? "full" : "stub", total: USECASES.length, meta: {},
+export const catalog = (vertical = "airlines") => ({
+  schema: "customer-agent-usecases/1", vertical, pack: ["airlines", "banking", "healthcare", "retail"].includes(vertical) ? "full" : "stub", total: USECASES.length, meta: {},
   tracks: TRACK_ORDER.map((t) => { const items = USECASES.filter((u) => u.track === t); return { track: t, count: items.length, usecases: items }; }).filter((t) => t.count),
 });
 export const INFO = {
   mode: "mock", modes: ["mock", "live"], simulated: true, total: 87, counts: {}, personas: ["standard", "premium"],
-  verticals: [{ id: "banking", label: "Fabrikam Bank", pack: "full" }, { id: "healthcare", label: "Contoso Health", pack: "full" }, { id: "government", label: "Government", pack: "stub" }],
+  verticals: [{ id: "airlines", label: "AirGuard Airlines", pack: "full" }, { id: "banking", label: "Fabrikam Bank", pack: "full" }, { id: "healthcare", label: "Contoso Health", pack: "full" }, { id: "government", label: "Government", pack: "stub" }],
 };
 export const STORY = {
   title: "Customer Agent LAB",
   banner: { mock: "SIMULATED, MOCK mode: a mock engine produces every token, hop and decision offline.", live: "LIVE mode (the owner's opt-in): a run makes two real calls to your PingOne environment and nothing else." },
   talkTrack: [
-    { id: "say-first", title: "Start with the question", say: "Fabrikam Bank has a customer-facing agent." },
+    { id: "say-first", title: "Start with the question", say: "AirGuard Airlines has a customer-facing agent." },
     { id: "tracks", title: "Eight tracks", say: "Pick any one and run it." },
     { id: "delegation", title: "Delegation, not impersonation", say: "The act claim names the agent." },
-    { id: "obligations", title: "Step-up and human approval", say: "A small transfer goes through." },
+    { id: "obligations", title: "Step-up and human approval", say: "A small refund goes through." },
     { id: "attacks", title: "What the gateway refuses", say: "Eleven attacks run in mock." },
     { id: "honesty", title: "What is simulated", say: "Everything." },
   ],
@@ -40,17 +40,17 @@ export const RAW = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbGV4Lm1vcmdhbiJ9.c2ln";
 export const runBody = (ucId = "UC1", over = {}) => ({
   ok: true, workspace: "w-test", seq: 1,
   run: {
-    schema: "customer-agent-run/1", mode: "mock", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
+    schema: "customer-agent-run/1", mode: "mock", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "airlines", expectedOutcome: "PERMIT",
     live: { status: "available-later", message: "Live mode is not built yet (step 3)." }, labSimulated: false, kind: "flow", computed: true, persona: "standard", outcome: "PERMIT", matchesExpected: true,
     hops: [hop(1, "sign-in"), hop(2, "consent"), hop(3, "token-exchange"), hop(4, "tool-dispatched", { from: "gateway", to: "mcp" })],
-    tokens: [{ label: "user token (MOCK)", mock: true, notice: "MOCK token, issued by this lab and signed with a public mock key", raw: RAW, header: { alg: "ES256", typ: "JWT" }, claims: { sub: "alex.morgan", note: "a‮b" } }],
-    traceId: "a".repeat(32), traceparent: `00-${"a".repeat(32)}-${"b".repeat(16)}-01`, narration: "alex.morgan asks concierge-agent. The engine computed the outcome PERMIT.", ...over,
+    tokens: [{ label: "user token (MOCK)", mock: true, notice: "MOCK token, issued by this lab and signed with a public mock key", raw: RAW, header: { alg: "ES256", typ: "JWT" }, claims: { sub: "emma.hartley", note: "a‮b" } }],
+    traceId: "a".repeat(32), traceparent: `00-${"a".repeat(32)}-${"b".repeat(16)}-01`, narration: "emma.hartley asks passenger-chat-agent. The engine computed the outcome PERMIT.", ...over,
   },
 });
 export const liveBody = (ucId = "UC1", over = {}) => ({
   ok: true, workspace: "w-test", seq: 1,
   run: {
-    schema: "customer-agent-run/1", mode: "live", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
+    schema: "customer-agent-run/1", mode: "live", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "airlines", expectedOutcome: "PERMIT",
     live: { status: "idp-only", message: "Live mode runs the identity-provider hops only." }, labSimulated: false, kind: "live", computed: false, persona: null, outcome: "LIVE_OK", matchesExpected: null,
     hops: [{ ...hop(1, "live-discovery", { from: "lab", to: "idp" }), mock: false, live: true }, { ...hop(2, "live-actor-token", { from: "lab", to: "idp" }), mock: false, live: true }],
     tokens: [{ label: "agent client-credentials token (LIVE, masked)", mock: false, live: true, notice: "LIVE token, masked", raw: "eyJhbG...ab12", header: { alg: "RS256" }, claims: { client_id: "c" } }],
@@ -70,7 +70,7 @@ export const REAL_RAW = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1LTEiLCJhY3QiOnsic3ViIj
 export const realBody = (ucId = "UC1", { stopAt = null, outcome = "REAL_PERMIT", reply = { who: "Agent", text: "Here is what get_account_balance returned: balance 1200.5, currency USD." } } = {}) => ({
   ok: true, workspace: "w-test", seq: 1,
   run: {
-    schema: "customer-agent-run/1", mode: "live", kind: "real", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "banking", expectedOutcome: "PERMIT",
+    schema: "customer-agent-run/1", mode: "live", kind: "real", useCase: { id: ucId, track: "foundations", title: "t", maturity: "works", flag: null }, vertical: "airlines", expectedOutcome: "PERMIT",
     real: { level: "full", tool: "get_account_balance" }, labSimulated: false, computed: false, persona: null, outcome, matchesExpected: null, reply,
     hops: REAL_KINDS.map(([kind, label, from, to], i) => {
       const ran = stopAt === null || i <= stopAt;
@@ -125,7 +125,7 @@ export function mockApi(state = {}) {
     calls.push({ method, url: String(url), path, query, headers: opts.headers || {}, body: opts.body ? JSON.parse(opts.body) : undefined });
     if (path === "/api/info") return json(200, { ...INFO, ...(s.info || {}) });
     if (path === "/api/story") return query.get("vertical") === "government" ? json(501, { error: "vertical_stub" }) : json(200, STORY);
-    if (path === "/api/usecases") return json(200, catalog(query.get("vertical") || "banking"));
+    if (path === "/api/usecases") return json(200, catalog(query.get("vertical") || "airlines"));
     if (path === "/api/mode" && method === "GET") return json(200, { workspace: "w-test", mode: s.mode, modes: ["mock", "live"], live: s.live, liveReason: s.live === "allowed" ? null : s.liveReason });
     if (path === "/api/mode" && method === "POST") {
       const body = JSON.parse(opts.body);
@@ -153,17 +153,17 @@ export function mockApi(state = {}) {
         if (s.realAnswer) return json(200, s.realAnswer(id));
         if (!s.signedIn) return json(401, { error: "sign_in_required", detail: "Sign in first: Real runs as you." });
         const rb = realBody(id);
-        s.runs.push({ seq: s.runs.length + 1, id, vertical: "banking", persona: null, outcome: rb.run.outcome, matchesExpected: null, traceId: rb.run.traceId });
+        s.runs.push({ seq: s.runs.length + 1, id, vertical: "airlines", persona: null, outcome: rb.run.outcome, matchesExpected: null, traceId: rb.run.traceId });
         return json(200, rb);
       }
       if (s.mode === "live") {
         if (s.liveConfigured === false) return json(503, { error: "live_not_configured", detail: "the app's .env has no valid PINGONE_ENVIRONMENT_ID" });
         const lb = liveBody(id);
-        s.runs.push({ seq: s.runs.length + 1, id, vertical: "banking", persona: null, outcome: lb.run.outcome, matchesExpected: null, traceId: lb.run.traceId });
+        s.runs.push({ seq: s.runs.length + 1, id, vertical: "airlines", persona: null, outcome: lb.run.outcome, matchesExpected: null, traceId: lb.run.traceId });
         return json(200, lb);
       }
       const body = id === "UC-LEARN2" ? guidedBody() : runBody(id);
-      s.runs.push({ seq: s.runs.length + 1, id, vertical: "banking", persona: "standard", outcome: body.run.outcome, matchesExpected: body.run.matchesExpected, traceId: body.run.traceId });
+      s.runs.push({ seq: s.runs.length + 1, id, vertical: "airlines", persona: "standard", outcome: body.run.outcome, matchesExpected: body.run.matchesExpected, traceId: body.run.traceId });
       return json(200, body);
     }
     return json(404, { error: "not_found" });

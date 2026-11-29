@@ -86,7 +86,7 @@ export default function App() {
   const [liveReason, setLiveReason] = useState(null);
   const [modeMsg, setModeMsg] = useState("");
   const [modeFailed, setModeFailed] = useState(false);
-  const [vertical, setVertical] = useState(resumed?.vertical || "banking");
+  const [vertical, setVertical] = useState(resumed?.vertical || "airlines");
   const [persona, setPersona] = useState(resumed?.persona || "standard");
   const [catalog, setCatalog] = useState(null);
   const [prompts, setPrompts] = useState([]);
