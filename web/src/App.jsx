@@ -49,6 +49,9 @@ const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 const savedTheme = () => { try { const t = window.localStorage.getItem(THEME_KEY); return THEMES.some(([id]) => id === t) ? t : "auto"; } catch { return "auto"; } };
 const applyTheme = (t) => { const root = document.documentElement; if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else root.removeAttribute("data-theme"); };
 const viewFromHash = () => window.location.hash.replace("#", "");
+// Why Real moves the page to the Banking pack (the SE mcp-server serves Banking tools only; server/src/realGate.js SE_MCP_TOOLS). Worded for both Real
+// levels: identity-provider-only Real calls no mcp-server, but the pack is still the one Real is built on.
+const REAL_BANKING_NOTE = " Real is built on the Banking pack (the SE mcp-server serves Banking tools only), so the Banking pack is selected.";
 const resultKey = (id, vertical, persona, mode) => `${id}|${vertical}|${persona}|${mode}`;
 // The hop the evidence opens on after a run: the one that decided or stopped it, else none (the visitor clicks).
 const focusHop = (run) => (run?.hops || []).find((h) => h.decision || (h.verdict && h.verdict !== "ok" && h.verdict !== "skip"))?.n ?? null;
@@ -88,7 +91,12 @@ export default function App() {
   const [liveReason, setLiveReason] = useState(null);
   const [modeMsg, setModeMsg] = useState("");
   const [modeFailed, setModeFailed] = useState(false);
-  const [vertical, setVertical] = useState(resumed?.vertical || "banking");
+  const [vertical, setVertical] = useState(resumed?.vertical || "airlines");
+  const verticalRef = useRef(vertical); verticalRef.current = vertical;
+  // The one rule for Real: it runs on the Banking pack. Every place the page learns that Real is on (the visitor's choice, the mode the server reports on
+  // load or Reset) calls this; true when it moved the page. A visitor who then picks another pack by hand is left there; going back to Mock never moves it.
+  const bankForReal = useCallback(() => { if (verticalRef.current === "banking") return false; verticalRef.current = "banking"; setVertical("banking"); return true; }, []);
+  const pickVertical = (v) => { setVertical(v); setModeMsg((m) => m.replace(REAL_BANKING_NOTE, "").trim()); }; // the note is stale once the visitor picks another pack
   const [persona, setPersona] = useState(resumed?.persona || "standard");
   const [catalog, setCatalog] = useState(null);
   const [prompts, setPrompts] = useState([]);
@@ -136,7 +144,7 @@ export default function App() {
   const setTheme = (t) => { setThemeState(t); try { window.localStorage.setItem(THEME_KEY, t); } catch { /* storage blocked */ } };
 
   // If the server does not answer, the mode stays unknown (the chip and the banner say so); a mode it never told us is not claimed.
-  const loadMode = useCallback(() => getJson("/api/mode").then((m) => { setMode(m.mode); setModeFailed(false); setLiveReason(m.live === "allowed" ? null : m.liveReason); }, () => setModeFailed(true)), []);
+  const loadMode = useCallback(() => getJson("/api/mode").then((m) => { setMode(m.mode); setModeFailed(false); setLiveReason(m.live === "allowed" ? null : m.liveReason); if (m.mode === "live" && bankForReal()) setModeMsg(REAL_BANKING_NOTE.trim()); }, () => setModeFailed(true)), [bankForReal]);
   useEffect(() => { getJson("/api/info").then(setInfo, (e) => setError(e.message)); loadMode(); }, [loadMode]);
   const realLevel = info?.real?.level ?? null;
   const loadSignin = useCallback(() => getJson("/api/signin").then(setSignin, () => setSignin(null)), []);
@@ -322,9 +330,13 @@ export default function App() {
     const res = await postJson("/api/mode", { source: m === "live" ? "real" : "mock" }).catch(() => ({ ok: false, status: 0, body: { detail: "The server did not answer." } }));
     if (res.ok) {
       setMode(res.body.source === "real" ? "live" : "mock");
-      setModeMsg(res.body.source !== "real" ? "Mock selected." : realLevel === "full"
+      // Real runs use the SE mcp-server, which serves Banking tools only: choosing Real on another pack selects the Banking pack and says so.
+      // Going back to Mock leaves the vertical alone.
+      const toBanking = res.body.source === "real" && bankForReal();
+      setModeMsg((res.body.source !== "real" ? "Mock selected." : realLevel === "full"
         ? "Real selected. Sign in (pi.flow), then a run calls PingOne (agent token, token exchange) and the Agent Gateway for the use cases SE serves; the others run Mock and say why."
-        : "Real selected, identity provider only. A run makes two real calls to your PingOne environment (its discovery document and the worker client's token) and runs nothing else.");
+        : "Real selected, identity provider only. A run makes two real calls to your PingOne environment (its discovery document and the worker client's token) and runs nothing else.")
+        + (toBanking ? REAL_BANKING_NOTE : ""));
       if (res.body.source === "real" && realLevel === "full") loadSignin();
     }
     else setModeMsg(`${m === "live" ? "Real" : "That mode"} was refused (HTTP ${res.status || "none"}): ${res.body?.message || res.body?.detail || "no reason given"}`);
@@ -371,7 +383,7 @@ export default function App() {
   const extraKey = current.startsWith(EXTRA_PREFIX) ? current.slice(EXTRA_PREFIX.length) : null;
   const sayIds = PRESENTER_TALK[extraKey ? "extra" : current] || [];
   const verticalLabel = verticalInfo?.label || vertical;
-  const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={setVertical} />;
+  const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={pickVertical} />;
   const lastTurn = shownTurns[shownTurns.length - 1];
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
   return (
@@ -446,7 +458,7 @@ export default function App() {
             <div className="agno" data-several={several ? "true" : undefined}>
               {!presenter && (
                 <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); }} mode={mode} host={cast.castHost} several={several} setSeveral={setSeveral} agent={cast.castAgent}
-                  vertical={vertical} verticals={verticals} onVertical={setVertical} sessions={sessions} onSession={pick}
+                  vertical={vertical} verticals={verticals} onVertical={pickVertical} sessions={sessions} onSession={pick}
                   brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))}>
                   <UseCasePicker catalog={catalog} selectedId={selectedId} onPick={pick} failed={!catalog && !!error} keep={several ? isHandoff : null} />
                 </SetupSidebar>

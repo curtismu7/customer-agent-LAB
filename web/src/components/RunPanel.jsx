@@ -10,7 +10,7 @@ const STREAMS = [{ product: "customer-agent-lab", lives: "Not read from any log:
 
 // The honest refusal text for each answer the API can give instead of a run. The server's own detail is shown as it is.
 const REFUSAL = {
-  vertical_stub: ["Not built", "This vertical is a data stub: it has a name and no pack yet. Pick Banking, Healthcare or Retail to run."],
+  vertical_stub: ["Not built", "This vertical is a data stub: it has a name and no pack yet. Pick Airlines, Banking, Healthcare or Retail to run."],
   live_not_configured: ["Real is not set up", "The app's .env does not have the Real settings yet. Switch to Mock, or fill .env from .env.example."],
   sign_in_required: ["Sign in first", "Real runs as you: sign in (pi.flow) and run again."],
   live_busy: ["Live is busy", "Two live runs are already in flight. Wait a moment and run again."],

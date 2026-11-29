@@ -27,7 +27,7 @@ try {
   try {
     const base = url.replace(/\/$/, ''); const h = { 'content-type': 'application/json', origin: base, 'x-workspace': 'doctor' };
     const post = async (p, b = {}) => { const r = await fetch(base + p, { method: 'POST', headers: h, body: JSON.stringify(b) }); return { status: r.status, body: await r.json() }; };
-    const ok = await post('/api/run/UC1', { vertical: 'banking' });
+    const ok = await post('/api/run/UC1', { vertical: 'airlines' });
     const denied = await post('/api/run/UC6', { vertical: 'healthcare' });
     const reset = await post('/api/reset');
     const good = ok.body.run?.outcome === 'PERMIT' && denied.body.run?.outcome === 'DENY' && reset.body.reset === 'ok' && ok.body.run.hops.filter((x) => x.verdict !== 'skip').every((x) => /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/.test(x.traceparent));

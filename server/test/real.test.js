@@ -7,7 +7,7 @@ import { createLive, liveConfig } from '../src/live.js';
 import { gatewayHeaders, TRUSTED_HEADERS, SENT_HEADERS, assertNoTrusted, parseAuditTrail, parseRpc, gatewayUrlProblem } from '../src/mcpClient.js';
 import { realGate, SE_MCP_TOOLS } from '../src/realGate.js';
 import { MANIFEST, findUseCase } from '../src/manifest.js';
-import { loadCast } from '../src/cast.js';
+import { loadCast, DEFAULT_VERTICAL } from '../src/cast.js';
 import { installNetguard } from '../src/netguard.js';
 import { fullWanted, missingFull, FULL_KEYS } from '../src/settings.js';
 import { get, post, run, W, withServer } from './helpers.js';
@@ -394,6 +394,16 @@ test('use-case gating: only SE mcp-server tools run Real; the rest run Mock in R
     const list = await (await get(url, '/api/usecases?vertical=banking')).json();
     const uc1 = list.tracks.flatMap((t) => t.usecases).find((u) => u.id === 'UC1'); assert.equal(uc1.realGate.real, true);
   });
+});
+
+test('the default vertical (airlines) serves no SE mcp-server tool, so no use case runs Real there; the same use case runs Real on banking (AC7: Real is reached by picking Banking)', () => {
+  assert.equal(DEFAULT_VERTICAL, 'airlines');
+  const air = loadCast('/nonexistent', 'airlines'); const bank = loadCast('/nonexistent', 'banking');
+  const uc1 = findUseCase('UC1');
+  const g = realGate(uc1, air);
+  assert.equal(g.real, false); assert.equal(g.reason, 'its tool get_itinerary is not served by the SE mcp-server');
+  assert.deepEqual(MANIFEST.usecases.filter((u) => realGate(u, air).real).map((u) => u.id), [], 'no airlines use case is Real');
+  assert.deepEqual(realGate(uc1, bank), { real: true, tool: 'get_account_balance' });
 });
 
 test('the old two-call path only while the new settings are absent, labelled identity provider only; any CAL_* setting turns it off', async () => {

@@ -92,7 +92,7 @@ pub_health() { curl -fsS --max-time 15 "$base/api/health" 2>/dev/null | grep -q 
 pub_banner() { curl -fsS --max-time 15 "$base/" 2>/dev/null | grep -q 'data-state="hosted" data-testid="banner">HOSTED AND SIMULATED'; }
 pub_run() {
   curl -fsS --max-time 15 -X POST -H 'content-type: application/json' -H "origin: $base" -H 'x-workspace: w-deploy-check' \
-    --data '{"vertical":"banking"}' "$base/api/run/UC1" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);process.exit(j.ok&&j.run.hops.length>0?0:1)})'
+    --data '{"vertical":"airlines"}' "$base/api/run/UC1" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);process.exit(j.ok&&j.run.hops.length>0?0:1)})'
 }
 retry "public GET $base/api/health is demo-health/1" pub_health
 retry "public page $base/ carries the hosted banner" pub_banner

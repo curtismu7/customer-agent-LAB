@@ -21,8 +21,8 @@ const ROUTES = { UC1: { route: "Here + go deeper", app: "delegation-lab", basis:
 const A2A_UC = { id: "UC2", track: "foundations", title: "A2A delegation", buyerStory: "b", pingOneSolution: "s", trigger: { type: "chip", text: "hand off to a specialist" }, expectedOutcome: "PERMIT", evidence: { tokenChain: [], activity: [] }, maturity: "works", productRoles: {}, primaryTool: null, needs: [], flag: null, opens: "a2a", linkOut: null, tool: null, live: { status: "idp-only", message: "m" }, guided: false, labInputs: {}, route: HANDOFF_DATA.routes.UC2 };
 const HANDOFF_UC = { id: "UC2.6", track: "foundations", title: "A2A generalist mismatch", buyerStory: "b", pingOneSolution: "s", trigger: { type: "chip", text: "simulate an agent identity mismatch" }, expectedOutcome: "PERMIT", evidence: { tokenChain: [], activity: [] }, maturity: "works", productRoles: {}, primaryTool: null, needs: [], flag: null, opens: "none", linkOut: null, tool: null, live: { status: "idp-only", message: "m" }, guided: false, labInputs: {}, route: { route: "Hand off", app: "a2a-lab", basis: "named in lab entry" } };
 const PROMPTS = [
-  { uc: "UC1", text: "show my balance", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here + go deeper" },
-  { uc: "UC7", text: "transfer $600 from checking to savings", title: "Transfer needs step-up", track: "controls", expectedOutcome: "STEP_UP", route: "Here + go deeper" },
+  { uc: "UC1", text: "show my itinerary", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here + go deeper" },
+  { uc: "UC7", text: "refund $600 for my cancelled flight", title: "Transfer needs step-up", track: "controls", expectedOutcome: "STEP_UP", route: "Here + go deeper" },
   { uc: "UC5", text: "use the wrong scope", title: "Wrong or insufficient scope", track: "attacks", expectedOutcome: "DENY_403", route: "Here" },
   { uc: "UC2", text: "hand off to a specialist", title: "A2A delegation", track: "foundations", expectedOutcome: "PERMIT", route: HANDOFF_DATA.routes.UC2.route },
   { uc: "UC2.6", text: "simulate an agent identity mismatch", title: "A2A generalist mismatch", track: "foundations", expectedOutcome: "PERMIT", route: "Hand off" },
@@ -33,15 +33,15 @@ const routed = (vertical) => {
   const f = c.tracks.find((t) => t.track === "foundations"); f.usecases = [...f.usecases, A2A_UC, HANDOFF_UC]; f.count += 2; c.total += 2;
   return c;
 };
-const STORY_CAST = { castAgent: "concierge-agent", castBrand: "Fabrikam Bank", castUser: "alex.morgan", castUser2: "sam.rivera", castHost: "fabrikam" };
+const STORY_CAST = { castAgent: "passenger-chat-agent", castBrand: "AirGuard Airlines", castUser: "emma.hartley", castUser2: "noah.reyes", castHost: "airguard" };
 function api(state = {}) {
   const inner = mockApi(state);
   const fn = (url, opts = {}) => {
     const path = String(url).split("?")[0];
     const q = new URLSearchParams(String(url).split("?")[1] || "");
     const json = (status, body) => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
-    if (path === "/api/usecases") { inner(url, opts); const c = routed(q.get("vertical") || "banking"); if (state.extraUc) { c.tracks[0].usecases.push(...state.extraUc); c.total += state.extraUc.length; } return json(200, c); }
-    if (path === "/api/prompts") { inner(url, opts); const v = q.get("vertical") || "banking"; return json(200, { vertical: v, pack: v === "government" ? "stub" : "full", prompts: v === "government" ? [] : state.prompts || PROMPTS }); }
+    if (path === "/api/usecases") { inner(url, opts); const c = routed(q.get("vertical") || "airlines"); if (state.extraUc) { c.tracks[0].usecases.push(...state.extraUc); c.total += state.extraUc.length; } return json(200, c); }
+    if (path === "/api/prompts") { inner(url, opts); const v = q.get("vertical") || "airlines"; return json(200, { vertical: v, pack: v === "government" ? "stub" : "full", prompts: v === "government" ? [] : state.prompts || PROMPTS }); }
     if (path === "/api/story") return inner(url, opts).then(async (r) => (r.ok ? json(200, { ...(await r.json()), cast: STORY_CAST }) : r));
     if (path === "/api/brain") { inner(url, opts); return json(200, { schema: "customer-agent-brain/1", configured: false, available: false, label: null, reason: "off", message: "No local model is configured for this lab (CAL_BRAIN_URL is not set).", ...(state.brain || {}) }); }
     if (path === "/api/brain/pick") { inner(url, opts); return json(200, state.pick ? state.pick(JSON.parse(opts.body)) : { ok: false, reason: "off", message: "No local model is configured for this lab (CAL_BRAIN_URL is not set)." }); }
@@ -56,7 +56,7 @@ const boot = async (state) => {
   const view = render(<App />);
   await screen.findByTestId("uc-UC1");
   await screen.findByTestId("wtt-select");
-  await waitFor(() => expect(screen.getByTestId("agent-column").textContent).toMatch(/concierge-agent/));
+  await waitFor(() => expect(screen.getByTestId("agent-column").textContent).toMatch(/passenger-chat-agent/));
   return view;
 };
 const posts = (id) => A.calls.filter((c) => c.method === "POST" && c.path === `/api/run/${id}`);
@@ -64,7 +64,7 @@ const posts = (id) => A.calls.filter((c) => c.method === "POST" && c.path === `/
 const onlyReply = (turn) => {
   for (const id of ["turn-reasoning", "turn-tokens", "turn-pills", "turn-not-run"]) expect(within(turn).queryByTestId(id), id).toBeNull();
   expect(within(turn).queryAllByRole("button", { name: /^Hop \d/ })).toHaveLength(0);
-  expect(turn.textContent).not.toMatch(/Reasoning|Tokens used|Step 1|routing table|sub alex\.morgan/);
+  expect(turn.textContent).not.toMatch(/Reasoning|Tokens used|Step 1|routing table|sub emma\.hartley/);
   expect([...turn.children].map((c) => c.className)).toEqual(["turn__you", "turn__agent"]);
   expect(within(turn).getAllByTestId("turn-said")).toHaveLength(1);
   expect(within(turn).getAllByTestId("turn-reply")).toHaveLength(1);
@@ -87,9 +87,9 @@ describe("Agno layout: setup sidebar, agent column, evidence column", () => {
     await boot();
     const side = screen.getByTestId("setup");
     expect(within(side).getByTestId("new-chat")).toBeTruthy();
-    expect(within(side).getByTestId("gateway-status").textContent).toMatch(/gateway\.fabrikam\.example/);
+    expect(within(side).getByTestId("gateway-status").textContent).toMatch(/gateway\.airguard\.example/);
     expect(within(side).getByTestId("mode-one").getAttribute("aria-pressed")).toBe("true");
-    expect(within(side).getByTestId("agent-select").value).toBe("concierge-agent");
+    expect(within(side).getByTestId("agent-select").value).toBe("passenger-chat-agent");
     const brain = within(side).getByTestId("brain-select");
     expect(brain.value).toBe("scripted");
     expect(within(brain).getByText("llama.cpp · not configured").disabled).toBe(true);
@@ -116,7 +116,7 @@ describe("What to type and the Scripted brain", () => {
   test("first open shows starter cards and the What to type chips for the vertical; a chip runs its use case and the reply is built from the run", async () => {
     await boot();
     expect(screen.getByTestId("starters")).toBeTruthy();
-    expect(screen.getByTestId("wtt-heading").textContent).toBe("What to type · Banking · Fabrikam Bank");
+    expect(screen.getByTestId("wtt-heading").textContent).toBe("What to type · Airlines · AirGuard Airlines");
     const groups = [...screen.getByTestId("wtt-select").querySelectorAll("optgroup")];
     expect(groups.map((g) => g.label)).toEqual(["Runs here", "Opens its own app"]);
     expect([...groups[1].querySelectorAll("option")].map((o) => o.textContent)).toEqual(["simulate an agent identity mismatch"]);
@@ -127,8 +127,8 @@ describe("What to type and the Scripted brain", () => {
     const turn = await screen.findByTestId("turn");
     await within(turn).findByTestId("turn-answer");
     expect(posts("UC1")).toHaveLength(1);
-    expect(posts("UC1")[0].body).toEqual({ vertical: "banking", persona: "standard", said: "show my balance", brain: "scripted" });
-    expect(within(turn).getByTestId("turn-said").textContent).toBe("show my balance");
+    expect(posts("UC1")[0].body).toEqual({ vertical: "airlines", persona: "standard", said: "show my itinerary", brain: "scripted" });
+    expect(within(turn).getByTestId("turn-said").textContent).toBe("show my itinerary");
     onlyReply(turn);
     expect(within(turn).getByTestId("turn-who").textContent).toBe("Agent");
     expect(within(turn).getByTestId("turn-outcome").textContent).toBe("PERMIT");
@@ -145,7 +145,7 @@ describe("What to type and the Scripted brain", () => {
   test("typing a prompt (any case, extra spaces) runs its use case; words that match nothing say so and run nothing; typed text stays inert", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.type(screen.getByTestId("composer-input"), "  TRANSFER $600 from checking   to savings{Enter}");
+    await u.type(screen.getByTestId("composer-input"), "  REFUND $600 for   my cancelled flight{Enter}");
     await screen.findByTestId("turn-answer");
     expect(posts("UC7")).toHaveLength(1);
     await u.type(screen.getByTestId("composer-input"), "<img src=x onerror=alert(1)> what is the meaning of life{Enter}");
@@ -255,7 +255,7 @@ describe("hand-off and go deeper", () => {
     const card = within(turn).getByTestId("handoff-card");
     expect(card.textContent).not.toMatch(/named in lab entry|Carried|Never carried/);
     const summary = screen.getByTestId("handoff-summary");
-    expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`).join("")).toBe("from=customer-agentuc=UC2.6vertical=bankinguser=alex.morgan");
+    expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`).join("")).toBe("from=customer-agentuc=UC2.6vertical=airlinesuser=emma.hartley");
     expect(summary.textContent).toMatch(/Never carried/);
     expect(within(screen.getByTestId("uc-UC2.6")).getByTestId("route-tag").getAttribute("title")).toMatch(/routing table: named in lab entry/);
     expect(within(card).getByTestId("handoff-open-shelf").textContent).toMatch(/Start a2a-lab from the Shelf/);
@@ -296,7 +296,7 @@ describe("hand-off and go deeper", () => {
     await u.click(screen.getByTestId("uc-UC2.6"));
     const open = screen.getByTestId("handoff-open");
     expect(open.textContent).toBe("Open a2a-lab");
-    expect(open.getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2.6&vertical=banking&user=alex.morgan");
+    expect(open.getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2.6&vertical=airlines&user=emma.hartley");
     // the evidence summary lists exactly what the link carries, in order
     const summary = screen.getByTestId("handoff-summary");
     expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`)).toEqual([...new URLSearchParams(open.getAttribute("data-href").split("?")[1])].map(([k, v]) => `${k}=${v}`));
@@ -304,7 +304,7 @@ describe("hand-off and go deeper", () => {
     await screen.findByTestId("turn-answer");
     // go deeper lives in the evidence column for that run, not in the reply (owner, 2026-11-09)
     expect(within(screen.getAllByTestId("turn")[1]).queryByTestId("go-deeper")).toBeNull();
-    expect(within(screen.getByTestId("evidence-column")).getByTestId("deeper-open").getAttribute("data-href")).toBe("../delegation-lab/?from=customer-agent&uc=UC1&vertical=banking&user=alex.morgan");
+    expect(within(screen.getByTestId("evidence-column")).getByTestId("deeper-open").getAttribute("data-href")).toBe("../delegation-lab/?from=customer-agent&uc=UC1&vertical=airlines&user=emma.hartley");
   });
 
   test("a Here + go deeper run names the deeper lab in the evidence column (not the reply); off the proxy it says to start it from the Shelf", async () => {
@@ -405,8 +405,8 @@ describe("the llama.cpp brain (Step 2)", () => {
     const u = userEvent.setup();
     await typeAndSend(u, "how much money do I have");
     await waitFor(() => expect(posts("UC1")).toHaveLength(1));
-    expect(picks()[0].body).toEqual({ vertical: "banking", text: "how much money do I have" });
-    expect(posts("UC1")[0].body).toEqual({ vertical: "banking", persona: "standard", said: "how much money do I have", brain: "llama" });
+    expect(picks()[0].body).toEqual({ vertical: "airlines", text: "how much money do I have" });
+    expect(posts("UC1")[0].body).toEqual({ vertical: "airlines", persona: "standard", said: "how much money do I have", brain: "llama" });
     await screen.findByTestId("turn-answer");
     onlyReply(screen.getByTestId("turn"));
     expect(screen.getByTestId("evidence-why").textContent).toMatch(/llama\.cpp picked UC1 Delegated access \(consent only\) from this vertical's list/);
@@ -416,7 +416,7 @@ describe("the llama.cpp brain (Step 2)", () => {
     useLlama("fallback");
     await boot({ brain: { ...UP, available: false, reason: "unreachable", message: "The local model did not answer. Is llama.cpp running?" }, pick: () => ({ ok: false, reason: "unreachable", message: "The local model did not answer. Is llama.cpp running?" }) });
     const u = userEvent.setup();
-    await typeAndSend(u, "show my balance");
+    await typeAndSend(u, "show my itinerary");
     await waitFor(() => expect(posts("UC1")).toHaveLength(1));
     expect(posts("UC1")[0].body.brain).toBe("scripted"); // the brain actually used after the fallback
     await screen.findByTestId("turn-answer");
@@ -429,7 +429,7 @@ describe("the llama.cpp brain (Step 2)", () => {
     useLlama("llm-only");
     await boot({ brain: UP, pick: () => ({ ok: false, reason: "timeout", message: "The local model took too long to answer." }) });
     const u = userEvent.setup();
-    await typeAndSend(u, "show my balance");
+    await typeAndSend(u, "show my itinerary");
     await screen.findByTestId("turn-nomatch");
     expect(screen.getByTestId("turn-brain-note").textContent).toBe("llama.cpp brain unavailable: The local model took too long to answer. Routing is LLM only, so nothing ran.");
     expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
@@ -500,7 +500,7 @@ describe("Agent to agent page (owner, 2026-11-09: keep it)", () => {
     expect(within(turn).queryByTestId("go-deeper")).toBeNull();
     const ev = screen.getByTestId("evidence-column");
     expect(within(ev).getByTestId("go-deeper").textContent).toMatch(/Go deeper in a2a-lab/);
-    expect(within(ev).getByTestId("deeper-open").getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2&vertical=banking&user=alex.morgan");
+    expect(within(ev).getByTestId("deeper-open").getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2&vertical=airlines&user=emma.hartley");
     expect(screen.getByTestId("nav-page-a2a").textContent).toBe("Agent to agent"); // the page's entry under More pages
     await u.selectOptions(screen.getByTestId("nav-more"), "page-a2a");
     expect(window.location.hash).toBe("#page-a2a");
@@ -653,7 +653,7 @@ describe("resume after a hand-off", () => {
     await boot();
     const turns = screen.getAllByTestId("turn");
     expect(turns).toHaveLength(2);
-    expect(within(turns[0]).getByTestId("turn-said").textContent).toBe("show my balance");
+    expect(within(turns[0]).getByTestId("turn-said").textContent).toBe("show my itinerary");
     expect(within(turns[0]).getByTestId("turn-restored").textContent).toMatch(/From before you left: PERMIT\. The evidence is not kept: run it again to see it\./);
     expect(within(turns[0]).queryByTestId("turn-tokens")).toBeNull();
     expect(within(turns[1]).getByTestId("handoff-card")).toBeTruthy();
@@ -704,12 +704,12 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
   const UC6 = { ...HANDOFF_UC, id: "UC6", title: "Transfer over the limit", trigger: { type: "chip", text: "transfer $2500 from checking to savings" }, expectedOutcome: "DENY", needs: ["authz"], route: { route: "Here + go deeper", app: "mock-authorize", basis: "matches lab description" } };
   const P6 = { uc: "UC6", text: "transfer $2500 from checking to savings", title: UC6.title, track: "controls", expectedOutcome: "DENY", route: "Here + go deeper" };
 
-  test("PERMIT (UC1 show my balance): the reply is the agent's answer from the run, labelled Agent", async () => {
+  test("PERMIT (UC1 show my itinerary): the reply is the agent's answer from the run, labelled Agent", async () => {
     // The sentence server/src/flow.js produces for UC1 in banking, standard persona (server/test/replies.test.js pins it).
     const reply = "Your checking balance is $4,250.00, and your savings balance is $12,800.00.";
     await boot({ runAnswer: answer(() => ({ hops: [...base(), hopOf(5, "agent-reply", 200, { reply })] })) });
     const u = userEvent.setup();
-    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
     const turn = await screen.findByTestId("turn");
     await within(turn).findByTestId("turn-answer");
     onlyReply(turn);
@@ -781,7 +781,7 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
       return { hops: [...base(), hopOf(5, "agent-reply", 200, { reply: REAL[uc] })] };
     }) });
     const u = userEvent.setup();
-    for (const [text, n] of [["show my balance", 1], ["show my mortgage", 2], ["hand off to a specialist", 3], ["transfer $600 from checking to savings", 4]]) {
+    for (const [text, n] of [["show my itinerary", 1], ["show my mortgage", 2], ["hand off to a specialist", 3], ["refund $600 for my cancelled flight", 4]]) {
       await u.type(screen.getByTestId("composer-input"), `${text}{Enter}`);
       await waitFor(() => expect(screen.getAllByTestId("turn")).toHaveLength(n));
       await waitFor(() => expect(screen.getAllByTestId("turn")[n - 1].getAttribute("data-status")).toBe("done"));
@@ -895,9 +895,9 @@ describe("agent-run: the default tab and everything the lab had", () => {
     const input = screen.getByTestId("composer-input");
     await u.click(input);
     await u.keyboard("{ArrowUp}");
-    expect(input.value).toBe("show my balance");
+    expect(input.value).toBe("show my itinerary");
     await u.keyboard("{ArrowUp}");
-    expect(input.value).toBe("show my balance"); // the synthetic turn is not in the walk
+    expect(input.value).toBe("show my itinerary"); // the synthetic turn is not in the walk
     expect(promptsOf([{ id: 1, said: "a", how: "scripted" }, { id: 2, said: "Run UC1 (picked from the list)", how: "picked" }, { id: 3, status: "note", said: "Back from x" }])).toEqual(["a"]);
   });
 

@@ -6,7 +6,7 @@
 
 ## Start with the question
 
-Fabrikam Bank has a customer-facing agent, concierge-agent. A customer, alex.morgan, can ask it for a balance or for a transfer. The question is not whether the agent is clever: it is whether anyone can prove who allowed each thing it did.
+AirGuard Airlines has a customer-facing agent, passenger-chat-agent. A customer, emma.hartley, can ask it about their SkyMiles account or for a refund. The question is not whether the agent is clever: it is whether anyone can prove who allowed each thing it did.
 
 ## Eight tracks, 87 use cases
 
@@ -14,11 +14,11 @@ The catalog has 87 use cases in eight tracks: foundations (15), learn (23), cont
 
 ## Delegation, not impersonation
 
-alex.morgan consents, the identity provider exchanges the user token and the agent token (RFC 8693) for a delegated token whose act claim names concierge-agent. The gateway and the policy engine check that chain on every call.
+emma.hartley consents, the identity provider exchanges the user token and the agent token (RFC 8693) for a delegated token whose act claim names passenger-chat-agent. The gateway and the policy engine check that chain on every call.
 
 ## Step-up and human approval
 
-A small transfer goes straight through. A larger one needs step-up, a larger one still needs a human approval receipt, and the largest is denied. The thresholds are the lab's own, chosen to match the catalog's example amounts.
+A small refund goes straight through. A larger one needs step-up, a larger one still needs a human approval receipt, and the largest is denied. The thresholds are the lab's own, chosen to match the catalog's example amounts.
 
 ## What the gateway refuses
 
@@ -42,5 +42,5 @@ Challenge: A customer-facing AI agent can be asked to do anything, by the custom
 - Live mode reaches the identity provider only (discovery and the agent's client-credentials token). Sign-in, token exchange, gateway, authorize and tool steps are not run live, and a live run does not recompute the use case's outcome.
 - The live path has not been run against a real tenant by the builder: UNVERIFIED. The owner runs it.
 - The thresholds that decide step-up, approval and deny (lab-invented), the events that stage each attack, and the persona that drives group checks.
-- Seven verticals are data stubs (a name only); only banking, healthcare and retail have full packs.
+- Six verticals are data stubs (a name only); the other four have full packs.
 - Guided use cases (learning pages, presenter guides, A2A reviews, the NHI inventory): the lab opens a stand-in step and does not recompute their outcome.

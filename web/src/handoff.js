@@ -54,7 +54,7 @@ export const appsOf = (r) => [r?.app, r?.also].filter(Boolean);
 export const appsText = (r) => appsOf(r).join(" or ");
 
 // What the link carries, in order: [[name, value], ...]. uc and vertical must be id-shaped (else null: no link and nothing to list); the user
-// (the persona id, e.g. alex.morgan) is carried only when it is id-shaped too.
+// (the persona id, e.g. emma.hartley) is carried only when it is id-shaped too.
 export function handoffCarry(uc, vertical, user) {
   if (!ID.test(String(uc)) || !ID.test(String(vertical))) return null;
   const out = [["from", "customer-agent"], ["uc", String(uc)], ["vertical", String(vertical)]];

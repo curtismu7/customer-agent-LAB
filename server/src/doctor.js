@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBindAllowed, bindHost, liveRefusal, portProblem, scanHosts, scanKeys, DEFAULT_PORT, PORT_MIN, PORT_MAX } from './safety.js';
 import { netguardSelfTest } from './netguard.js';
-import { VERTICALS, STUB_VERTICALS, unfilled } from './cast.js';
+import { DEFAULT_VERTICAL, VERTICALS, STUB_VERTICALS, unfilled } from './cast.js';
 import { buildStory, } from './story.js';
 import { LABELS, EXTRA_TOKENS, rawStory } from './data.js';
 import { findCredentials } from './credentials.js';
@@ -70,7 +70,7 @@ export async function runChecks({ env = process.env } = {}) {
   const wrong = [];
   let flows = 0;
   for (const uc of MANIFEST.usecases) {
-    const r = runUseCase(uc, { cast: VERTICALS.banking, vertical: 'banking', seed: 'doctor' });
+    const r = runUseCase(uc, { cast: VERTICALS[DEFAULT_VERTICAL], vertical: DEFAULT_VERTICAL, seed: 'doctor' });
     if (r.kind === 'flow') flows += 1;
     if (r.computed && !r.matchesExpected) wrong.push(uc.id);
   }
@@ -88,7 +88,7 @@ export async function runChecks({ env = process.env } = {}) {
   // Prose heuristics (a word followed by a colon, long words) fire on ordinary product text; the credential SHAPES (tokens, keys, JWTs, key blocks) do not.
   const creds = findCredentials(filled).filter((c) => SHAPE_IDS.has(c.id));
   add('story-keys', keys.length || creds.length ? 'fail' : 'pass', keys.length || creds.length ? 'credential-shaped text in the story or manifest data' : 'no credential-shaped value in the story or manifest data');
-  const story = buildStory(VERTICALS.banking, 'banking');
+  const story = buildStory(VERTICALS[DEFAULT_VERTICAL], DEFAULT_VERTICAL);
   const same = JSON.stringify(maskDeep([story, MANIFEST.usecases], [], true)) === JSON.stringify([story, MANIFEST.usecases]);
   add('masking', same ? 'pass' : 'fail', 'the response mask leaves the story and the 87 use cases untouched (for static text it applies the credential shapes only)');
 

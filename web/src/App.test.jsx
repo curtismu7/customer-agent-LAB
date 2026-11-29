@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import App, { BANNER_UNKNOWN, BASE_NAV } from "./App";
 import { forgetWorkspace } from "./workspace";
 import { setJsonView } from "./components/JsonPane";
-import { catalog, mockApi, RAW, runBody } from "./testFixtures";
+import { catalog, FULL_INFO, INFO, mockApi, RAW, runBody } from "./testFixtures";
 
 let api;
 const boot = async (state) => {
@@ -128,7 +128,7 @@ describe("run view", () => {
     await u.selectOptions(screen.getByTestId("persona"), "premium");
     await runIt(u);
     const post = api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC1");
-    expect(post.body).toEqual({ vertical: "banking", persona: "premium" });
+    expect(post.body).toEqual({ vertical: "airlines", persona: "premium" });
     expect(post.headers.traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
     expect(screen.getByTestId("outcome").textContent).toBe("PERMIT");
     expect(screen.getByTestId("matches").textContent).toBe("engine result matches the catalog label");
@@ -138,7 +138,7 @@ describe("run view", () => {
     const token = screen.getByTestId("token");
     expect(within(token).getByTestId("mock-tag").textContent).toBe("MOCK");
     expect(within(token).getByTestId("token-raw").textContent).toBe(RAW);
-    expect(within(token).getByTestId("token-claims").textContent).toContain('"sub": "alex.morgan"');
+    expect(within(token).getByTestId("token-claims").textContent).toContain('"sub": "emma.hartley"');
   });
 
   test("every JSON pane has a Form | JSON toggle: Form lists claim and value with the important ones marked, JSON is the exact text, and one choice covers every pane", async () => {
@@ -148,7 +148,7 @@ describe("run view", () => {
     await runIt(u);
     const claims = within(screen.getByTestId("token")).getByTestId("token-claims");
     expect(claims.tagName).toBe("DIV"); // a form, not a <pre>
-    expect(claims.textContent).toContain("alex.morgan");
+    expect(claims.textContent).toContain("emma.hartley");
     expect(claims.textContent).not.toContain('"sub"');
     expect(claims.querySelector('[data-hot="true"]')).not.toBeNull(); // sub (a default important claim) is marked
     const toggles = screen.getAllByRole("button", { name: "JSON" });
@@ -157,7 +157,7 @@ describe("run view", () => {
     await u.click(toggles[0]);
     const pane = within(screen.getByTestId("token")).getByTestId("token-claims");
     expect(pane.tagName).toBe("PRE");
-    expect(pane.textContent).toContain('"sub": "alex.morgan"');
+    expect(pane.textContent).toContain('"sub": "emma.hartley"');
     expect(document.querySelectorAll("div.json--form")).toHaveLength(0); // one choice for the whole page: no pane is left on Form
   });
 
@@ -287,7 +287,7 @@ describe("extra pages (opens)", () => {
     expect(screen.getByRole("tabpanel").getAttribute("aria-labelledby")).toBe("tab-more");
     expect(screen.getByTestId("nav-more").value).toBe("page-consent");
     expect(page.textContent).toMatch(/Opened by UC1/);
-    expect(page.textContent).toMatch(/chat chip: "show my balance"/);
+    expect(page.textContent).toMatch(/chat chip: "show my itinerary"/);
     expect(within(page).getAllByTestId("hop").map((h) => h.textContent)).toEqual([expect.stringContaining("Hop 1 sign-in"), expect.stringContaining("Hop 2 consent")]);
     expect(window.location.hash).toBe("#page-consent");
     await u.click(screen.getByTestId("reset"));
@@ -366,6 +366,105 @@ describe("mode toggle", () => {
     await u.selectOptions(screen.getByTestId("mode-select"), "real");
     await screen.findByTestId("mode-msg");
     expect(modePosts().map((c) => c.body)).toEqual([{ source: "real" }]);
+  });
+
+  const NOTE_RE = /Real is built on the Banking pack \(the SE mcp-server serves Banking tools only\), so the Banking pack is selected\./;
+  test("Mock is the default and the default vertical is Airlines", async () => {
+    await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+    expect(screen.getByTestId("mode-select").value).toBe("mock");
+    expect(screen.queryByTestId("mode-msg")).toBeNull();
+  });
+
+  test("choosing Real on the default (Airlines) pack selects the Banking pack and says why; going back to Mock keeps Banking and the visitor may pick Airlines again", async () => {
+    await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
+    const u = userEvent.setup();
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/api/usecases" && c.query.get("vertical") === "banking")).toBe(true));
+    await u.selectOptions(screen.getByTestId("mode-select"), "mock");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toBe("Mock selected."));
+    expect(screen.getByTestId("vertical").value).toBe("banking");
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "airlines" } });
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+  });
+
+  test("choosing Real on another pack (Healthcare), and Real with identity provider only, also selects Banking", async () => {
+    await boot({ live: "allowed" });
+    const u = userEvent.setup();
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "healthcare" } });
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/two real calls to your PingOne environment/));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+  });
+
+  test("choosing Real on the Banking pack shows no explanation and keeps Banking", async () => {
+    await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
+    const u = userEvent.setup();
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "banking" } });
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/));
+    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/Banking tools only|Banking pack is selected/);
+    expect(screen.getByTestId("vertical").value).toBe("banking");
+  });
+
+  const bootLive = async (state) => {
+    api = mockApi({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO }, ...state });
+    vi.stubGlobal("fetch", api);
+    render(<App />);
+    await screen.findByTestId("uc-UC1");
+  };
+
+  test("the server already reports Real on load (a reload, or CAL_LAB_MODE=live): the page comes up on Banking and says why, with no click", async () => {
+    await bootLive({ mode: "live" });
+    await waitFor(() => expect(screen.getByTestId("mode").textContent).toMatch(/Mode: live/));
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/api/usecases" && c.query.get("vertical") === "banking")).toBe(true));
+    expect(modePosts()).toHaveLength(0);
+  });
+
+  test("Reset (the server goes back to Mock) leaves the vertical where it is", async () => {
+    await bootLive({ mode: "live" });
+    const u = userEvent.setup();
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    await u.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/api/reset")).toBe(true)); // the mock server answers a reset with Mock
+    await waitFor(() => expect(screen.getByTestId("mode").textContent).toMatch(/Mode: mock/));
+    expect(screen.getByTestId("vertical").value).toBe("banking"); // Mock never moves the vertical
+  });
+
+  test("a refused Real (409) leaves the page on Airlines in Mock and shows the server's refusal", async () => {
+    await bootLive({ refuseReal: true });
+    const u = userEvent.setup();
+    await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(false));
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real was refused \(HTTP 409\)/));
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+    expect(screen.getByTestId("mode").textContent).toMatch(/Mode: mock/);
+    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/Banking pack/);
+  });
+
+  test("Real, then Mock, then Real again: Banking each time Real is chosen from another pack, and a hand-picked Airlines drops the stale note", async () => {
+    await bootLive();
+    const u = userEvent.setup();
+    const modeIs = (m) => waitFor(() => expect(screen.getByTestId("mode").textContent).toMatch(new RegExp(`Mode: ${m}`)));
+    await u.selectOptions(screen.getByTestId("mode-select"), "real"); await modeIs("live");
+    expect(screen.getByTestId("vertical").value).toBe("banking");
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await u.selectOptions(screen.getByTestId("mode-select"), "mock"); await modeIs("mock");
+    expect(screen.getByTestId("vertical").value).toBe("banking");
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "airlines" } });
+    await u.selectOptions(screen.getByTestId("mode-select"), "real"); await modeIs("live");
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "airlines" } }); // the visitor's own choice is respected, and the note no longer applies
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/Banking pack is selected/);
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/);
   });
 
   test("Real not configured: the Real button is disabled, its tooltip is the server's how-to (what to fill in), a click asks nothing and the page stays in Mock", async () => {
@@ -547,11 +646,11 @@ describe("fix pass 2026-11-01", () => {
     expect(screen.getByTestId("persona").value).toBe("premium");
     expect(screen.getByTestId("lab-inputs").textContent).toMatch(/persona.*premium/);
     await runIt(u);
-    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC21").body).toEqual({ vertical: "banking", persona: "premium" });
+    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC21").body).toEqual({ vertical: "airlines", persona: "premium" });
     await u.click(screen.getByTestId("uc-UC9"));
     expect(screen.getByTestId("persona").value).toBe("standard");
     await runIt(u);
-    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC9").body).toEqual({ vertical: "banking", persona: "standard" });
+    expect(api.calls.find((c) => c.method === "POST" && c.path === "/api/run/UC9").body).toEqual({ vertical: "airlines", persona: "standard" });
     await u.click(screen.getByTestId("uc-UC21"));
     await u.selectOptions(screen.getByTestId("persona"), "standard");
     expect(screen.getByTestId("persona").value).toBe("standard");
