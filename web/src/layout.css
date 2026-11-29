@@ -17,7 +17,7 @@
 /* one menu for the extra pages, as wide as its longest label (at most "Consent and step-up"), so the selected page reads whole */
 .shell-more select { width: auto; max-width: 100%; border-radius: 999px; min-height: 34px; padding: 4px 10px; border-style: dashed; }
 .shell-more select[data-current="true"] { border-style: solid; font-weight: 700; }
-.shell-right { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shell-right { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; margin-left: auto; }
 .shell-right button { min-height: 34px; padding: 4px 8px; }
 .shell-bar .shell-theme { color: var(--on-box); }
 .shell-bar .seg__note { color: var(--on-box); font-size: 12px; max-width: 22ch; line-height: 1.3; } /* the hosted build: why Real is disabled */
