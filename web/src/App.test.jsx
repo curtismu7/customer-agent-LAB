@@ -368,7 +368,7 @@ describe("mode toggle", () => {
     expect(modePosts().map((c) => c.body)).toEqual([{ source: "real" }]);
   });
 
-  const NOTE_RE = /Real runs use the SE mcp-server, which serves Banking tools only, so the Banking pack is selected\./;
+  const NOTE_RE = /Real is built on the Banking pack \(the SE mcp-server serves Banking tools only\), so the Banking pack is selected\./;
   test("Mock is the default and the default vertical is Airlines", async () => {
     await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
     expect(screen.getByTestId("vertical").value).toBe("airlines");
@@ -409,6 +409,62 @@ describe("mode toggle", () => {
     await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/));
     expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/Banking tools only|Banking pack is selected/);
     expect(screen.getByTestId("vertical").value).toBe("banking");
+  });
+
+  const bootLive = async (state) => {
+    api = mockApi({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO }, ...state });
+    vi.stubGlobal("fetch", api);
+    render(<App />);
+    await screen.findByTestId("uc-UC1");
+  };
+
+  test("the server already reports Real on load (a reload, or CAL_LAB_MODE=live): the page comes up on Banking and says why, with no click", async () => {
+    await bootLive({ mode: "live" });
+    await waitFor(() => expect(screen.getByTestId("mode").textContent).toMatch(/Mode: live/));
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/api/usecases" && c.query.get("vertical") === "banking")).toBe(true));
+    expect(modePosts()).toHaveLength(0);
+  });
+
+  test("Reset (the server goes back to Mock) leaves the vertical where it is", async () => {
+    await bootLive({ mode: "live" });
+    const u = userEvent.setup();
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    await u.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/api/reset")).toBe(true)); // the mock server answers a reset with Mock
+    await waitFor(() => expect(screen.getByTestId("mode").textContent).toMatch(/Mode: mock/));
+    expect(screen.getByTestId("vertical").value).toBe("banking"); // Mock never moves the vertical
+  });
+
+  test("a refused Real (409) leaves the page on Airlines in Mock and shows the server's refusal", async () => {
+    await bootLive({ refuseReal: true });
+    const u = userEvent.setup();
+    await waitFor(() => expect(screen.getByTestId("mode-select").querySelector('option[value="real"]').disabled).toBe(false));
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real was refused \(HTTP 409\)/));
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+    expect(screen.getByTestId("mode").textContent).toMatch(/Mode: mock/);
+    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/Banking pack/);
+  });
+
+  test("Real, then Mock, then Real again: Banking each time Real is chosen from another pack, and a hand-picked Airlines drops the stale note", async () => {
+    await bootLive();
+    const u = userEvent.setup();
+    const modeIs = (m) => waitFor(() => expect(screen.getByTestId("mode").textContent).toMatch(new RegExp(`Mode: ${m}`)));
+    await u.selectOptions(screen.getByTestId("mode-select"), "real"); await modeIs("live");
+    expect(screen.getByTestId("vertical").value).toBe("banking");
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await u.selectOptions(screen.getByTestId("mode-select"), "mock"); await modeIs("mock");
+    expect(screen.getByTestId("vertical").value).toBe("banking");
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "airlines" } });
+    await u.selectOptions(screen.getByTestId("mode-select"), "real"); await modeIs("live");
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "airlines" } }); // the visitor's own choice is respected, and the note no longer applies
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/Banking pack is selected/);
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/);
   });
 
   test("Real not configured: the Real button is disabled, its tooltip is the server's how-to (what to fill in), a click asks nothing and the page stays in Mock", async () => {

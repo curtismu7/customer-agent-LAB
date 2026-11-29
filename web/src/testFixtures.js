@@ -131,7 +131,7 @@ export function mockApi(state = {}) {
       const body = JSON.parse(opts.body);
       if (!body || Object.keys(body).length !== 1 || !["mock", "real"].includes(body.source)) return json(400, { error: "bad_body", detail: 'body must be exactly {"source": "mock" or "real"}' });
       const want = body.source === "real" ? "live" : "mock";
-      if (want === "live" && s.live !== "allowed") return json(409, { error: "conflict", message: s.liveReason });
+      if (want === "live" && (s.live !== "allowed" || s.refuseReal)) return json(409, { error: "conflict", message: s.liveReason });
       s.mode = want; return json(200, { source: body.source, workspace: "w-test" });
     }
     if (path === "/api/signin" && method === "GET") return json(200, { available: Boolean(s.full), reason: s.full ? null : "Real is not configured", method: "pi.flow", redirect: false, username: s.full ? "lab-demo-user" : null, signedIn: Boolean(s.signedIn), user: s.signedIn ? { name: "lab-demo-user" } : null });

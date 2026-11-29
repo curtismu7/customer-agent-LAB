@@ -19,7 +19,7 @@ Catalog: D24
 - **Two brains:** **Scripted** (the default, offline) and an opt-in local **llama.cpp** model (`CAL_BRAIN_URL`) that only picks a use case id from the vertical's list; when it cannot answer, Routing falls back to Scripted (or, in LLM only, says so and runs nothing).
 - **Movable evidence cards:** the actor and step cards are the shared `FloatingDialog` (drag, resize, pop out), vendored byte for byte and pinned by a hash.
 - **What Privilege did:** every call into the gateway is shown under the Run result (the shared `GatewayTrace`, Rule 25): the exact request, the exact response and the decisions in between. In Mock they are what the simulated gateway computed (`checked`); in Real the gateway reports no per-check detail, so each is `inferred` from the outcome or `observed` in the reply.
-- **Mock and Real:** Mock (the default) is fully offline; Real (Live) is owner-only and reaches the identity provider only (see "Mock and live modes").
+- **Mock and Real:** Mock (the default) is fully offline; Real (Live) is owner-only and reaches the identity provider only (see "Mock and live modes"). The page opens on AirGuard Airlines in Mock. Real is built on the Banking pack (the SE mcp-server serves Banking tools only), so whenever Real is on and the pack is not Banking (choosing Real, a reload, a server that starts in live mode, Reset) the page selects Banking and says so; switching back to Mock leaves the pack as it is.
 
 ## What is simulated
 
