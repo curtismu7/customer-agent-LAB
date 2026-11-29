@@ -368,17 +368,47 @@ describe("mode toggle", () => {
     expect(modePosts().map((c) => c.body)).toEqual([{ source: "real" }]);
   });
 
-  test("full Real on the default (Airlines) pack says every use case runs Mock and to pick Banking; on Banking the note is absent", async () => {
+  const NOTE_RE = /Real runs use the SE mcp-server, which serves Banking tools only, so the Banking pack is selected\./;
+  test("Mock is the default and the default vertical is Airlines", async () => {
+    await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+    expect(screen.getByTestId("mode-select").value).toBe("mock");
+    expect(screen.queryByTestId("mode-msg")).toBeNull();
+  });
+
+  test("choosing Real on the default (Airlines) pack selects the Banking pack and says why; going back to Mock keeps Banking and the visitor may pick Airlines again", async () => {
     await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
     const u = userEvent.setup();
     await u.selectOptions(screen.getByTestId("mode-select"), "real");
     await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/));
-    expect(screen.getByTestId("mode-msg").textContent).toMatch(/serves Banking tools only, so every use case in this pack runs Mock; pick Banking to run Real/);
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+    await waitFor(() => expect(api.calls.some((c) => c.path === "/api/usecases" && c.query.get("vertical") === "banking")).toBe(true));
     await u.selectOptions(screen.getByTestId("mode-select"), "mock");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toBe("Mock selected."));
+    expect(screen.getByTestId("vertical").value).toBe("banking");
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "airlines" } });
+    expect(screen.getByTestId("vertical").value).toBe("airlines");
+  });
+
+  test("choosing Real on another pack (Healthcare), and Real with identity provider only, also selects Banking", async () => {
+    await boot({ live: "allowed" });
+    const u = userEvent.setup();
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "healthcare" } });
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/two real calls to your PingOne environment/));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(NOTE_RE);
+    await waitFor(() => expect(screen.getByTestId("vertical").value).toBe("banking"));
+  });
+
+  test("choosing Real on the Banking pack shows no explanation and keeps Banking", async () => {
+    await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
+    const u = userEvent.setup();
     fireEvent.change(screen.getByTestId("vertical"), { target: { value: "banking" } });
     await u.selectOptions(screen.getByTestId("mode-select"), "real");
     await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/));
-    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/pick Banking/);
+    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/Banking tools only|Banking pack is selected/);
+    expect(screen.getByTestId("vertical").value).toBe("banking");
   });
 
   test("Real not configured: the Real button is disabled, its tooltip is the server's how-to (what to fill in), a click asks nothing and the page stays in Mock", async () => {

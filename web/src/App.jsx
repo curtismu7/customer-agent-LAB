@@ -49,6 +49,8 @@ const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 const savedTheme = () => { try { const t = window.localStorage.getItem(THEME_KEY); return THEMES.some(([id]) => id === t) ? t : "auto"; } catch { return "auto"; } };
 const applyTheme = (t) => { const root = document.documentElement; if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else root.removeAttribute("data-theme"); };
 const viewFromHash = () => window.location.hash.replace("#", "");
+// Why choosing Real moves the page to the Banking pack (the SE mcp-server serves Banking tools only; server/src/realGate.js SE_MCP_TOOLS).
+const REAL_BANKING_NOTE = " Real runs use the SE mcp-server, which serves Banking tools only, so the Banking pack is selected.";
 const resultKey = (id, vertical, persona, mode) => `${id}|${vertical}|${persona}|${mode}`;
 // The hop the evidence opens on after a run: the one that decided or stopped it, else none (the visitor clicks).
 const focusHop = (run) => (run?.hops || []).find((h) => h.decision || (h.verdict && h.verdict !== "ok" && h.verdict !== "skip"))?.n ?? null;
@@ -322,10 +324,14 @@ export default function App() {
     const res = await postJson("/api/mode", { source: m === "live" ? "real" : "mock" }).catch(() => ({ ok: false, status: 0, body: { detail: "The server did not answer." } }));
     if (res.ok) {
       setMode(res.body.source === "real" ? "live" : "mock");
-      setModeMsg(res.body.source !== "real" ? "Mock selected." : realLevel === "full"
+      // Real runs use the SE mcp-server, which serves Banking tools only: choosing Real on another pack selects the Banking pack and says so.
+      // Going back to Mock leaves the vertical alone.
+      const toBanking = res.body.source === "real" && vertical !== "banking";
+      if (toBanking) setVertical("banking");
+      setModeMsg((res.body.source !== "real" ? "Mock selected." : realLevel === "full"
         ? "Real selected. Sign in (pi.flow), then a run calls PingOne (agent token, token exchange) and the Agent Gateway for the use cases SE serves; the others run Mock and say why."
-          + (vertical === "banking" ? "" : " The SE mcp-server serves Banking tools only, so every use case in this pack runs Mock; pick Banking to run Real.")
-        : "Real selected, identity provider only. A run makes two real calls to your PingOne environment (its discovery document and the worker client's token) and runs nothing else.");
+        : "Real selected, identity provider only. A run makes two real calls to your PingOne environment (its discovery document and the worker client's token) and runs nothing else.")
+        + (toBanking ? REAL_BANKING_NOTE : ""));
       if (res.body.source === "real" && realLevel === "full") loadSignin();
     }
     else setModeMsg(`${m === "live" ? "Real" : "That mode"} was refused (HTTP ${res.status || "none"}): ${res.body?.message || res.body?.detail || "no reason given"}`);
