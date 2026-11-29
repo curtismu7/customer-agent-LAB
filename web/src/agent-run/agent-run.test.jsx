@@ -253,7 +253,7 @@ describe("TokensView", () => {
     expect([...screen.getByLabelText("Tokens issued in this run, in order").querySelectorAll(".tk-chip__t b")].map((n) => n.textContent)).toEqual(["User token", "Agent token", "Delegated token"]);
     expect(screen.getByTestId("tokens-changed")).toHaveTextContent("aud, scope, client_id, act, azp");
     expect(screen.getByTestId("json-before").dataset.hot).toBe("aud,scope,client_id,act,azp");
-    expect(screen.getByTestId("json-after")).toHaveTextContent("passenger-chat-agent");
+    expect(screen.getByTestId("json-after")).toHaveTextContent("concierge-agent");
     fireEvent.click(within(screen.getByLabelText("Tokens issued in this run, in order")).getAllByRole("button")[0]);
     expect(pick).toHaveBeenCalledWith(1);
   });
@@ -330,7 +330,7 @@ describe("1. the Now line", () => {
   test("working: the step and the engine's own words; a running step is not announced to a screen reader", () => {
     const n = nowOf(live());
     expect(n).toMatchObject({ state: "working", word: "Now", announce: "" });
-    expect(n.text).toBe("Step 3 of 8: passenger-chat-agent gets its own token");
+    expect(n.text).toBe("Step 3 of 8: concierge-agent gets its own token");
   });
   test("held, paused, done and stopped each say so, and the terminal ones are announced", () => {
     expect(nowOf(live({ playing: false, held: true }))).toMatchObject({ state: "held", word: "Waiting" });
@@ -351,7 +351,7 @@ describe("1. the Now line", () => {
   });
   test("the column shows the line; only held, done and stopped reach the status region", () => {
     const { rerender } = render(<AgentColumn agent={agent} now={nowOf(live())} />);
-    expect(screen.getByTestId("now-line")).toHaveTextContent("Now Step 3 of 8: passenger-chat-agent gets its own token");
+    expect(screen.getByTestId("now-line")).toHaveTextContent("Now Step 3 of 8: concierge-agent gets its own token");
     expect(screen.getByTestId("now-announce")).toBeEmptyDOMElement();
     rerender(<AgentColumn agent={agent} now={nowOf(live({ playing: false, done: true, shown: UC1_RUN, last: UC1_RUN[7] }))} />);
     expect(screen.getByTestId("now-announce")).toHaveTextContent("Done: 8 steps ran");
@@ -592,8 +592,8 @@ describe("5. the copy button", () => {
 describe("6. the governance line", () => {
   test("a mock run says it was a simulated check, with the tools it covered, and never says Ping", () => {
     const g = governanceOf(UC1_RUN);
-    expect(g).toMatchObject({ outcome: "PERMIT", source: "mock", tools: ["get_itinerary"] });
-    expect(g.text).toBe("Simulated check (mock gateway and policy): PERMIT · tools covered: get_itinerary");
+    expect(g).toMatchObject({ outcome: "PERMIT", source: "mock", tools: ["get_account_balance"] });
+    expect(g.text).toBe("Simulated check (mock gateway and policy): PERMIT · tools covered: get_account_balance");
     expect(g.text).not.toMatch(/Ping/);
   });
   test("a refusal is DENY, a hold is HOLD, a skipped check does not count", () => {
