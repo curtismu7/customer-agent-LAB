@@ -55,7 +55,7 @@ const boot = async (state) => {
   A = api(state); vi.stubGlobal("fetch", A);
   const view = render(<App />);
   await screen.findByTestId("uc-UC1");
-  await screen.findByTestId("wtt-UC1");
+  await screen.findByTestId("wtt-select");
   await waitFor(() => expect(screen.getByTestId("agent-column").textContent).toMatch(/concierge-agent/));
   return view;
 };
@@ -121,7 +121,7 @@ describe("What to type and the Scripted brain", () => {
     expect(groups.map((g) => g.label)).toEqual(["Runs here", "Opens its own app"]);
     expect([...groups[1].querySelectorAll("option")].map((o) => o.textContent)).toEqual(["simulate an agent identity mismatch"]);
     expect(screen.queryByTestId("starter-UC2.6")).toBeNull(); // starter cards are prompts that run here
-    expect(screen.getAllByTestId(/^wtt-UC/).map((b) => b.textContent)).toEqual(PROMPTS.map((p) => p.text));
+    expect(PROMPTS.map((p) => screen.getByTestId("wtt-select").querySelector(`option[value="${p.uc}"]`)?.textContent)).toEqual(PROMPTS.map((p) => p.text));
     const u = userEvent.setup();
     await pickPrompt(u, "UC1");
     const turn = await screen.findByTestId("turn");
@@ -191,7 +191,7 @@ describe("What to type and the Scripted brain", () => {
     fireEvent.change(screen.getByTestId("vertical"), { target: { value: "government" } });
     await screen.findByTestId("wtt-stub");
     expect(screen.getByTestId("wtt-stub").textContent).toMatch(/no demo pack yet/);
-    expect(screen.queryAllByTestId(/^wtt-UC/)).toHaveLength(0);
+    expect(screen.queryByTestId("wtt-select")).toBeNull();
   });
 
   test("See evidence on a turn brings the evidence column back to that run's sequence", async () => {
