@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import App, { BANNER_UNKNOWN, BASE_NAV } from "./App";
 import { forgetWorkspace } from "./workspace";
 import { setJsonView } from "./components/JsonPane";
-import { catalog, mockApi, RAW, runBody } from "./testFixtures";
+import { catalog, FULL_INFO, INFO, mockApi, RAW, runBody } from "./testFixtures";
 
 let api;
 const boot = async (state) => {
@@ -366,6 +366,19 @@ describe("mode toggle", () => {
     await u.selectOptions(screen.getByTestId("mode-select"), "real");
     await screen.findByTestId("mode-msg");
     expect(modePosts().map((c) => c.body)).toEqual([{ source: "real" }]);
+  });
+
+  test("full Real on the default (Airlines) pack says every use case runs Mock and to pick Banking; on Banking the note is absent", async () => {
+    await boot({ live: "allowed", full: true, info: { ...INFO, ...FULL_INFO } });
+    const u = userEvent.setup();
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/));
+    expect(screen.getByTestId("mode-msg").textContent).toMatch(/serves Banking tools only, so every use case in this pack runs Mock; pick Banking to run Real/);
+    await u.selectOptions(screen.getByTestId("mode-select"), "mock");
+    fireEvent.change(screen.getByTestId("vertical"), { target: { value: "banking" } });
+    await u.selectOptions(screen.getByTestId("mode-select"), "real");
+    await waitFor(() => expect(screen.getByTestId("mode-msg").textContent).toMatch(/Real selected\. Sign in/));
+    expect(screen.getByTestId("mode-msg").textContent).not.toMatch(/pick Banking/);
   });
 
   test("Real not configured: the Real button is disabled, its tooltip is the server's how-to (what to fill in), a click asks nothing and the page stays in Mock", async () => {

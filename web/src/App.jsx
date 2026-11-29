@@ -311,6 +311,7 @@ export default function App() {
       setMode(res.body.source === "real" ? "live" : "mock");
       setModeMsg(res.body.source !== "real" ? "Mock selected." : realLevel === "full"
         ? "Real selected. Sign in (pi.flow), then a run calls PingOne (agent token, token exchange) and the Agent Gateway for the use cases SE serves; the others run Mock and say why."
+          + (vertical === "banking" ? "" : " The SE mcp-server serves Banking tools only, so every use case in this pack runs Mock; pick Banking to run Real.")
         : "Real selected, identity provider only. A run makes two real calls to your PingOne environment (its discovery document and the worker client's token) and runs nothing else.");
       if (res.body.source === "real" && realLevel === "full") loadSignin();
     }
