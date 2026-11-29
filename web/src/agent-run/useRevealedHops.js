@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 //   - holds: "terminal" (default "pause"): a held hop is shown but nobody resumes it (the lab's simulated hold ends the run), so the reveal does not
 //     stop there, `held` stays false, and `done` / Replay / Save come at the end.
 //   - Hops with verdict "skip" (steps not in this run) are not paced: they appear in the same step as the hop before them.
-// Returns { shown, revealed, total, playing, done, held, last, toggle, replay, speed, setSpeed }.
+// Returns { shown, revealed, total, playing, done, held, last, toggle, replay, skip, speed, setSpeed }.
 const DEFAULT_MS = 650;
 const instant = () => {
   try {
@@ -103,11 +103,20 @@ export function useRevealedHops({ hops = [], runKey = "", intervalMs = DEFAULT_M
     setPlaying(hops.length > at.current);
   }, [hops]);
 
+  // Skip (a review finding): show the rest of the run at once (up to a hold), for a visitor who does not want to wait for the reveal.
+  const skip = useCallback(() => {
+    stop();
+    const h = holdAt(hops);
+    const n = h >= 0 ? h + 1 : hops.length;
+    at.current = n; paused.current = h >= 0;
+    setRevealed(n); setPlaying(false);
+  }, [hops]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // On the render in which a new run starts nothing of the run before is shown (no flash of all its hops, no stale Now line, no Replay / Save enabled).
   return {
     shown: fresh ? hops.slice(0, revealed) : [], revealed: fresh ? revealed : 0, total: hops.length, playing: fresh && playing, held,
     done: fresh && hops.length > 0 && revealed >= hops.length && !held, last: fresh ? hops[revealed - 1] || null : null,
-    toggle, replay, speed, setSpeed,
+    toggle, replay, skip, speed, setSpeed,
   };
 }
 export default useRevealedHops;

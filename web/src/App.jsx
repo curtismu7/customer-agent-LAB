@@ -15,7 +15,7 @@ import { EXTRAS, HOSTED_REAL_NOTE, newTraceparent, runKeyOf } from "./lib";
 import { useRevealedHops } from "./agent-run/useRevealedHops";
 import { nowOf } from "./agent-run/nowLine";
 import { matchPrompt, reasoningOf, replyOf } from "./chat";
-import { isHandoff } from "./handoff";
+import { isHandoff, routeOf } from "./handoff";
 import { chooseTab, cleanConfig, loadConfig, saveConfig, setView } from "./quickConfig";
 import { workspaceId } from "./workspace";
 import { loadResume, saveResume, takeReturn } from "./resume";
@@ -214,9 +214,10 @@ export default function App() {
   // The Why line above the evidence tabs: how the turn that made this run chose its use case, then what the run did (the chat shows the reply only).
   const evTurn = evRun ? [...turns].reverse().find((t) => t.result?.ok && t.result.body.run === evRun) : null;
   const why = evRun && uc ? reasoningOf(evTurn ? { ...evTurn, uc } : { uc, how: "picked" }, evRun) : null;
-  const evReply = evRun ? (() => { try { return replyOf(evRun); } catch { return null; } })() : null;
+  const evGuide = Boolean(uc && routeOf(uc).route === "Guide"); // a Guide use case has no reply in the chat, so none in the banner or the saved file
+  const evReply = evRun && !evGuide ? (() => { try { return replyOf(evRun); } catch { return null; } })() : null;
   const decisionText = evReply ? evReply.text || evReply.approval?.body || "" : "";
-  const saveTurns = evTurn && evReply ? [{ you: evTurn.said, who: evReply.who, text: decisionText }] : []; // the turn of the run on screen, for "Save run (JSON)"
+  const saveTurns = evTurn && evReply ? [{ you: evTurn.said, who: evReply.who, text: decisionText, outcome: evRun.outcome }] : []; // the turn of the run on screen, for "Save run (JSON)"
   const cast = story?.cast || {};
   const userId = persona === "premium" ? cast.castUser2 : cast.castUser;
   const verticals = info?.verticals || [];
@@ -453,15 +454,15 @@ export default function App() {
               {!presenter && <div className="col-handle" role="separator" aria-orientation="vertical" aria-label="Resize setup sidebar" onPointerDown={onSetupHandleDown} />}
               <div className="work">
                 <AgentColumn agent={cast.castAgent} brand={cast.castBrand} userId={userId} vertical={vertical} verticalLabel={verticalLabel} stub={stub} prompts={prompts} turns={shownTurns}
-                  status={busy ? "running" : statusOf(lastTurn)} onSay={say} onHop={onHop} onPreview={preview} running={busy}
-                  now={evKey !== "" && (evKey === freshKey || live.playing) ? nowOf(live) : null} />
+                  status={busy || (live.playing && evKey === freshKey) ? "running" : statusOf(lastTurn)} onSay={say} onHop={onHop} onPreview={preview} running={busy}
+                  now={shownTurns.length > 0 && evKey !== "" && (evKey === freshKey || live.playing) ? nowOf(live) : null} />
                 {qcOpen ? (
                   <QuickConfig id="quick-config" mode={mode} liveReason={liveReason} realTitle={realTitle} hostedOnly={hostedOnly} onMode={chooseMode} config={cfg}
                     brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
                     onView={(v, s) => setCfg((c) => setView(c, v, s))} onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
-                  <EvidenceColumn run={evRun} live={live} decisionText={decisionText} saveTurns={saveTurns} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
+                  <EvidenceColumn run={evRun} live={live} mode={mode} decisionText={decisionText} saveTurns={saveTurns} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
                     vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why}>
                     {uc && (
                       <details className="ucpanel" open ref={runRef} data-testid="uc-panel">

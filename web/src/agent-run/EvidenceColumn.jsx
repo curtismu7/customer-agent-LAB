@@ -28,6 +28,8 @@ import { actorOf, laneVar } from "../evidence/lanes";
 //   hint       text under the view while no hop is selected                children  the lab's own panels, mounted at the bottom
 //   holds      "pause" (default) or "terminal": with "terminal" a held hop is the end of the run (a simulated hold nobody answers), so Replay and Save
 //              come when the last hop is shown. Use the same value as useRevealedHops({ holds }).
+//   onSkip     the hook's skip(): while the run is still being drawn a "Show all steps" button appears (nobody has to wait for the reveal)
+//   noViewText text for the no-view state (default: "No evidence view is embedded. Pick a tab above.")
 //   starterCast  actor ids of the starter card shown before the first run (default browser, idp, agent, gateway, authorize, mcp), or [{ id, label }]
 //   Before the first run the column is never blank (owner amendment 1): a starter card with the cast and, under each view chip, a line saying what
 //   draws there. A view the lab supplies in viewContent keeps its own content; the card goes when the run starts.
@@ -46,7 +48,7 @@ const STARTER = {
 
 export default function EvidenceColumn({
   hops, shown, selected, onSelect, onCloseDetail, decision, started, views = ALL, graph, tokenKinds, view, onView, defaultView = "sequence",
-  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, children,
+  viewContent = {}, JsonView, count, headerExtra, lead, replace, hint, working, onReplay, saveTurns, holds = "pause", starterCast = STARTER_CAST, onSkip, noViewText, children,
 }) {
   const shownViews = views.filter((v) => v !== "tokens" || JsonView || viewContent.tokens);
   const [own, setOwn] = useState(defaultView);
@@ -77,6 +79,7 @@ export default function EvidenceColumn({
         <span className="ev-muted" data-testid="evidence-count">{count !== undefined ? count : started ? `${shown.length} of ${hops.length} hops` : "nothing run yet"}</span>
         {working && <PingSpinner size={22} label="Drawing the run…" className="evcol__spinner" />}
         {headerExtra}
+        {working && onSkip && <button type="button" className="evcol__act" onClick={onSkip} data-testid="skip-reveal">Show all steps</button>}
         {actions && onReplay && <button type="button" className="evcol__act" aria-disabled={complete ? undefined : "true"} aria-describedby={complete ? undefined : "evcol-act-why"} onClick={() => { if (complete) replayNow(); }} data-testid="replay-run">Replay</button>}
         {actions && <button type="button" className="evcol__act" aria-disabled={complete ? undefined : "true"} aria-describedby={complete ? undefined : "evcol-act-why"} onClick={() => { if (complete) saveRun({ turns: saveTurns || [], hops }); }} data-testid="save-run">Save run (JSON)</button>}
         {actions && <span id="evcol-act-why" className="sr-only">{complete ? "" : "Available when the run is complete."}</span>}
@@ -112,7 +115,7 @@ export default function EvidenceColumn({
             {shownViews.map((v) => <button key={v} type="button" aria-pressed={on === v ? "true" : "false"} aria-controls="evpanel" data-view={v} data-testid={`evtab-${v}`} onClick={() => choose(v)}>{LABELS[v]}</button>)}
           </div>
           <div id="evpanel" role="region" aria-label={on ? `${LABELS[on]} view` : "Evidence view"} className="evcol__panel" data-testid="evpanel" data-view={on || "none"}>
-            {!on && <p className="ev-muted" data-testid="no-view">No evidence view is embedded. Pick a tab above.</p>}
+            {!on && <p className="ev-muted" data-testid="no-view">{noViewText || "No evidence view is embedded. Pick a tab above."}</p>}
             {on && content(on)}
             {on && detail && <StepDetailPanel hops={shown} selected={selected} onSelect={onSelect} onClose={onCloseDetail} />}
             {on && !detail && shown.length > 0 && hint && <p className="ev-muted">{hint}</p>}

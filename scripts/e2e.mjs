@@ -336,7 +336,8 @@ try {
         const cards = document.querySelectorAll('[data-testid="turn"] [data-testid="handoff-card"]'); const c = cards[cards.length - 1];
         if (!c) return { ok: false };
         const r = c.getBoundingClientRect(); const box = c.closest('.agentcol__scroll').getBoundingClientRect();
-        return { ok: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= window.innerHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), box: [Math.round(box.top), Math.round(box.bottom)] };
+        const dock = document.querySelector('.agentcol__dock'); const floor = Math.min(window.innerHeight, dock ? dock.getBoundingClientRect().top : window.innerHeight); // the pinned composer covers what is below its top edge
+        return { ok: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= floor + 1, top: Math.round(r.top), bottom: Math.round(r.bottom), box: [Math.round(box.top), Math.round(box.bottom)] };
       });
       await pickPrompt('UC2.6'); await sleep(300);
       let v = await visibleCard();
@@ -585,6 +586,42 @@ try {
       check(errors.length === 0, `${tag}: no console error (${errors.slice(0, 2).join(' | ')})`);
       await ctx.close();
     }
+  }
+  // The live reveal (owner 2026-11-28). This context does NOT ask for reduced motion: the run just received plays hop by hop, Show all steps skips it, Replay plays it
+  // again, and the newest reply is never behind the pinned composer.
+  {
+    const tag = 'live-reveal';
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const t = (id) => page.getByTestId(id);
+    const hops = async () => Number(((await t('evidence-count').innerText()).match(/· (\d+) hops/) || [0, 0])[1]);
+    const complete = async () => { for (let i = 0; i < 100; i++) { if ((await t('replay-run').count()) && (await t('replay-run').getAttribute('aria-disabled')) === null) return true; await sleep(300); } return false; };
+    await page.goto(`${base}/`);
+    await t('wtt-select').waitFor();
+    await t('wtt-select').selectOption('UC1');
+    await t('turn-answer').waitFor();
+    await sleep(1500);
+    const mid = await hops();
+    check(mid >= 1 && mid < 16 && (await t('now-line').innerText()).toUpperCase().startsWith('NOW'), `${tag}: the run just received is still being drawn after 1.5 s (${mid} hops) and the Now line says what it is doing`);
+    check((await t('replay-run').getAttribute('aria-disabled')) === 'true', `${tag}: Replay and Save wait until the run is complete`);
+    await t('skip-reveal').click();
+    check(await complete() && (await hops()) >= 16 && (await t('verdict-banner').innerText()).includes('ALLOWED'), `${tag}: Show all steps completes the run and the verdict appears`);
+    const clear = () => page.evaluate(() => { const turns = [...document.querySelectorAll('[data-testid="turn"]')]; const last = turns[turns.length - 1].getBoundingClientRect(); const dock = document.querySelector('.agentcol__dock').getBoundingClientRect(); return last.bottom <= dock.top + 1 ? 0 : Math.round(last.bottom - dock.top); });
+    for (const uc of ['UC6', 'UC1', 'UC6', 'UC7']) {
+      await t('wtt-select').selectOption(uc);
+      await page.getByTestId('turn').last().getByTestId(uc === 'UC7' ? 'turn-approval' : 'turn-answer').waitFor();
+      await sleep(2500); // the reveal has begun, the Now line is up
+      check((await clear()) === 0, `${tag}: after ${uc} (drawing) the newest reply is not behind the pinned composer`);
+      await complete(); await sleep(700); // let it finish on its own: clicking Show all steps would scroll the page to that button, which is the test's doing, not the page's
+      check((await clear()) === 0, `${tag}: after ${uc} (complete) the newest reply is not behind the pinned composer`);
+    }
+    await t('replay-run').click(); await sleep(500);
+    check((await hops()) < 16, `${tag}: Replay plays the run again from the start`);
+    check(errors.length === 0, `${tag}: no console error (${errors.slice(0, 2).join(' | ')})`);
+    await ctx.close();
   }
 } finally { if (browser) await browser.close(); server.kill(); liveServer.kill(); hostedServer.kill(); fullServer.kill(); await fake.close(); await fullP1.close(); await fullGw.close(); fs.rmSync(settingsDir, { recursive: true, force: true }); fs.rmSync(noEnvDir, { recursive: true, force: true }); }
 console.log(`\n${checks - failures} of ${checks} checks passed`);

@@ -1247,14 +1247,55 @@ describe("amendment 2: What to type is a drop-down (the prompt picker)", () => {
     fireEvent.change(sel, { target: { value: "UC1" } }); // the same prompt again works
     expect(run).toHaveBeenCalledTimes(2);
   });
-  test("locked while the agent works: aria-disabled, the change does nothing", () => {
+  test("locked while the agent works: the select is disabled (nothing to operate), and a change that still arrives does nothing", () => {
     const { picker, run } = mk();
     render(<AgentColumn agent={agent} picker={picker} turns={[{ id: 1, you: "x", working: true }]} composer={{ kind: "chat", onSubmit() {} }} />);
     const sel = screen.getByTestId("wtt-select");
-    expect(sel).toHaveAttribute("aria-disabled", "true");
+    expect(sel).toBeDisabled();
+    expect(sel).toHaveAttribute("title", "The agent is working. Wait for its answer.");
     fireEvent.change(sel, { target: { value: "UC1" } });
     expect(run).not.toHaveBeenCalled();
     expect(sel.value).toBe("");
+  });
+  test("arrow-key browsing on the closed select sends nothing (WCAG 3.2.2): Enter sends the prompt reached, Escape cancels, blur forgets it", () => {
+    const { picker, run } = mk();
+    render(<AgentColumn agent={agent} picker={picker} composer={{ kind: "chat", onSubmit() {} }} />);
+    const sel = screen.getByTestId("wtt-select");
+    fireEvent.keyDown(sel, { key: "ArrowDown" });
+    fireEvent.change(sel, { target: { value: "UC1" } });          // the browser changed the value because of the arrow key
+    expect(run).not.toHaveBeenCalled();
+    expect(sel.value).toBe("UC1");
+    expect(screen.getByTestId("wtt-hint")).toHaveTextContent('Press Enter to run "Check my balance", Escape to cancel.');
+    expect(sel).toHaveAttribute("aria-describedby", screen.getByTestId("wtt-hint").id);
+    fireEvent.keyDown(sel, { key: "Enter" });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(sel.value).toBe("");
+    expect(screen.getByTestId("wtt-hint")).toHaveTextContent("");
+    // Escape cancels
+    fireEvent.keyDown(sel, { key: "ArrowDown" }); fireEvent.change(sel, { target: { value: "UC9" } });
+    fireEvent.keyDown(sel, { key: "Escape" });
+    expect(sel.value).toBe("");
+    expect(screen.getByTestId("wtt-hint")).toHaveTextContent("");
+    // leaving the select forgets the prompt reached
+    fireEvent.keyDown(sel, { key: "ArrowDown" }); fireEvent.change(sel, { target: { value: "UC1" } });
+    fireEvent.blur(sel);
+    expect(sel.value).toBe("");
+    fireEvent.keyDown(sel, { key: "Enter" });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+  test("a choice made with the mouse, touch or Enter in the open list (no arrow key just before) sends at once", () => {
+    const { picker, run } = mk();
+    render(<AgentColumn agent={agent} picker={picker} composer={{ kind: "chat", onSubmit() {} }} />);
+    const sel = screen.getByTestId("wtt-select");
+    fireEvent.keyDown(sel, { key: "Enter" });
+    fireEvent.change(sel, { target: { value: "UC1" } });
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    fireEvent.keyDown(sel, { key: "ArrowDown" });
+    vi.advanceTimersByTime(1000);                                   // an arrow key long ago does not make a later click a browse
+    fireEvent.change(sel, { target: { value: "UC1" } });
+    vi.useRealTimers();
+    expect(run).toHaveBeenCalledTimes(2);
   });
   test("a prompt already used reads 'tried'", () => {
     const { picker } = mk();
@@ -1361,5 +1402,153 @@ describe("amendment 3, follow-up: the newest turn is kept above the pinned dock 
   test("no layout (jsdom, a hidden column) means no page scroll", () => {
     send();
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("review fixes: the newest reply stays above the dock when the column's own layout changes; the Jump pill sits on the dock; skip; a hold says it ends the run", () => {
+  let roCb, RO0, top0, h0;
+  beforeEach(() => {
+    top0 = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop"); h0 = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get() { return this.classList?.contains("turn") ? [...this.parentElement.children].indexOf(this) * 300 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return 150; } });
+    RO0 = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class { constructor(cb) { roCb = cb; } observe() {} unobserve() {} disconnect() {} };
+    window.scrollBy = vi.fn();
+  });
+  afterEach(() => {
+    globalThis.ResizeObserver = RO0; delete window.scrollBy;
+    if (top0) Object.defineProperty(HTMLElement.prototype, "offsetTop", top0); else delete HTMLElement.prototype.offsetTop;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", h0);
+  });
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: i + 1, you: `q${i + 1}`, text: `a${i + 1}` }));
+  test("when the scroller or the dock changes size (the Now line appears) and the visitor is at the newest end, the newest reply is brought into view again", () => {
+    render(<AgentColumn agent={agent} turns={mk(2)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} />);
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let t = 0;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 600 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => t, set: (v) => { t = v; } });
+    act(() => { roCb(); });
+    expect(t).toBeGreaterThan(0);
+  });
+  test("it does not drag a visitor who scrolled away back down, and it does nothing on the starter", () => {
+    const { rerender } = render(<AgentColumn agent={agent} starter={{ title: "x", blurb: "y" }} composer={{ kind: "chat", onSubmit() {} }} />);
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let t = 0;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 600 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => t, set: (v) => { t = v; } });
+    act(() => { roCb(); });
+    expect(t).toBe(0);                                              // no turns: the starter is not scrolled
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} />);
+    t = 0; fireEvent.scroll(el);                                     // the visitor reads an earlier reply
+    act(() => { roCb(); });
+    expect(t).toBe(0);
+  });
+  test("the Jump to latest pill and its announcement are in the dock (so it is always just above the pinned composer)", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={mk(3)} scrollKey="a" composer={{ kind: "chat", onSubmit() {} }} />);
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 900 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => 0, set() {} });
+    fireEvent.scroll(el);
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="b" composer={{ kind: "chat", onSubmit() {} }} />);
+    rerender(<AgentColumn agent={agent} turns={mk(3)} scrollKey="c" composer={{ kind: "chat", onSubmit() {} }} />);
+    const dock = document.querySelector(".agentcol__dock");
+    expect(dock.contains(screen.getByTestId("jump-latest"))).toBe(true);
+    expect(dock.contains(screen.getByTestId("jump-announce"))).toBe(true);
+    expect(cssText).toMatch(/\.agentcol__jump \{[^}]*bottom: 100%/);
+  });
+  test("pressed is a bar as well as a tint (never colour alone); focus is scrolled clear of the pinned dock", () => {
+    expect(cssText).toMatch(/\.evcol button\[aria-pressed="true"\], \.agentcol button\[aria-pressed="true"\] \{ box-shadow: inset 0 -3px 0 var\(--accent\)/);
+    expect(cssText).toMatch(/\.agentcol__scroll :is\(button, input, select, a, \[tabindex\]\) \{ scroll-margin-bottom: 240px/);
+  });
+  test("EvidenceColumn: 'Show all steps' appears while the run is drawn and calls skip; the no-view text can be the lab's own", () => {
+    const skip = vi.fn();
+    const props = { hops: UC1_RUN, shown: UC1_RUN.slice(0, 3), selected: null, onSelect() {}, started: true, JsonView };
+    const { rerender } = render(<EvidenceColumn {...props} working onSkip={skip} />);
+    fireEvent.click(screen.getByTestId("skip-reveal"));
+    expect(skip).toHaveBeenCalled();
+    rerender(<EvidenceColumn {...props} onSkip={skip} />);
+    expect(screen.queryByTestId("skip-reveal")).toBeNull();
+    rerender(<EvidenceColumn {...props} view={null} noViewText="Turn one on in Quick Config." />);
+    expect(screen.getByTestId("no-view")).toHaveTextContent("Turn one on in Quick Config.");
+  });
+  test("useRevealedHops.skip shows the rest of the run at once, up to a hold (pause) or through it (terminal)", () => {
+    vi.useFakeTimers(); vi.stubEnv("MODE", "development");
+    const held = UC1_RUN.map((h) => (h.n === 6 ? { ...h, verdict: "held" } : h));
+    const a = renderHook(() => useRevealedHops({ hops: UC1_RUN, runKey: "a", intervalMs: 100 }));
+    expect(a.result.current.revealed).toBe(1);
+    act(() => { a.result.current.skip(); });
+    expect(a.result.current.revealed).toBe(UC1_RUN.length);
+    expect(a.result.current.playing).toBe(false);
+    expect(a.result.current.done).toBe(true);
+    const b = renderHook(() => useRevealedHops({ hops: held, runKey: "a", intervalMs: 100 }));
+    act(() => { b.result.current.skip(); });
+    expect(b.result.current.revealed).toBe(6);
+    expect(b.result.current.held).toBe(true);
+    const c = renderHook(() => useRevealedHops({ hops: held, runKey: "a", intervalMs: 100, holds: "terminal" }));
+    act(() => { c.result.current.skip(); });
+    expect(c.result.current.revealed).toBe(held.length);
+    expect(c.result.current.done).toBe(true);
+    vi.useRealTimers(); vi.unstubAllEnvs();
+  });
+  test("the instant paths also honour a terminal hold (Replay, and an answered hold in instant mode)", () => {
+    vi.stubEnv("MODE", "test");
+    const held = UC1_RUN.map((h) => (h.n === 6 ? { ...h, verdict: "held" } : h));
+    const { result } = renderHook(() => useRevealedHops({ hops: held, runKey: "a", holds: "terminal" }));
+    expect(result.current.revealed).toBe(held.length);
+    act(() => { result.current.replay(); });
+    expect(result.current.revealed).toBe(held.length);
+    expect(result.current.held).toBe(false);
+    const p = renderHook((x) => useRevealedHops(x), { initialProps: { hops: held, runKey: "a" } });
+    expect(p.result.current.revealed).toBe(6);                       // pause mode stops at the hold
+    p.rerender({ hops: UC1_RUN, runKey: "a" });                      // answered: carries on to the end
+    expect(p.result.current.revealed).toBe(UC1_RUN.length);
+    vi.unstubAllEnvs();
+  });
+  test("the Now line says a run that ends on a hold ends there (not 'Done')", () => {
+    const hops = [{ n: 1, label: "Sign in", verdict: "ok" }, { n: 2, label: "Step-up needed", verdict: "held" }, { n: 3, label: "Tool", verdict: "skip" }];
+    const n = nowOf({ shown: hops, total: 3, playing: false, held: false, done: true, last: hops[2] });
+    expect(n.state).toBe("stopped");
+    expect(n.text).toBe("at step 2: Step-up needed (a hold: the run ends here)");
+    expect(n.word).toBe("Stopped");
+    const ok = nowOf({ shown: [hops[0]], total: 1, playing: false, held: false, done: true, last: hops[0] });
+    expect(ok.state).toBe("done");
+  });
+});
+
+describe("review fix: a turn with an approval card shows whole when it fits (the card does not take priority over the lines under it)", () => {
+  let top, height;
+  beforeEach(() => {
+    top = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetTop"); height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    Object.defineProperty(HTMLElement.prototype, "offsetTop", { configurable: true, get() { return this.classList?.contains("turn") ? [...this.parentElement.children].indexOf(this) * 400 : 0; } });
+  });
+  afterEach(() => {
+    if (top) Object.defineProperty(HTMLElement.prototype, "offsetTop", top); else delete HTMLElement.prototype.offsetTop;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+  });
+  const metrics = (room) => {
+    const el = screen.getByRole("region", { name: "Conversation, scrollable" });
+    let t = 0;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => 2000 });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => room });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => t, set: (v) => { t = v; } });
+    return el;
+  };
+  const card = <div className="approval" data-testid="card">approve?</div>;
+  const turns = (n) => Array.from({ length: n }, (_, i) => (i === n - 1 ? { id: i + 1, you: "q", text: "a", extra: card } : { id: i + 1, you: "q", text: "a" }));
+  const sized = (turn, approval, reply) => Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return this.classList?.contains("approval") ? approval : this.classList?.contains("turn__agent") ? reply : turn; } });
+  test("the whole turn fits: its bottom (not the card's bottom) is at the scroller's bottom", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={turns(1)} scrollKey="a" />);
+    const el = metrics(500); sized(300, 120, 200);
+    rerender(<AgentColumn agent={agent} turns={turns(2)} scrollKey="b" />);
+    expect(el.scrollTop).toBe(400 + 300 + 8 - 500);
+  });
+  test("the turn is too tall but the card fits: the card is whole", () => {
+    const { rerender } = render(<AgentColumn agent={agent} turns={turns(1)} scrollKey="a" />);
+    const el = metrics(250); sized(500, 120, 200);
+    rerender(<AgentColumn agent={agent} turns={turns(2)} scrollKey="b" />);
+    expect(el.scrollTop).toBe(Math.max(0, 0 + 120 + 8 - 250)); // the card's bottom at the scroller's bottom (the approval element sits at offsetTop 0 in jsdom)
   });
 });

@@ -39,19 +39,23 @@
 .agentcol__scroll { padding: 12px; min-height: 0; overflow-wrap: anywhere; }
 .agentcol__foot { padding: 10px 12px; border-top: 1px solid var(--border); }
 .agentcol__compose { padding: 8px 12px 10px; }
-.agentcol__dock { background: var(--surface); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+.agentcol__dock { position: relative; background: var(--surface); border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
 @media (min-width: 900px) {
   /* The tall column (owner amendment 3): twice the old window-derived height, not sticky, the page scrolls past it and the transcript scrolls inside it.
      The dock (chips or note, prompt picker, composer) is pinned to the window's bottom edge while the column is in view; being one block it can never cover itself. */
   .agentcol { height: max(840px, calc(200vh - 392px)); }
   .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
   .agentcol__dock { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--border); }
+  /* a reply or button reached with the keyboard is scrolled clear of the pinned dock */
+  .agentcol__scroll :is(button, input, select, a, [tabindex]) { scroll-margin-bottom: 240px; }
   .agentcol__dock > .agentcol__foot { border-top: 0; }
 }
 .wtt__picker { padding: 8px 12px 0; }
 .wtt__picker .kicker { margin: 0 0 4px; }
 .wtt__select { width: 100%; min-height: 36px; padding: 4px 8px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; }
-.wtt__select[aria-disabled="true"] { opacity: 0.75; cursor: not-allowed; }
+.wtt__select:disabled { opacity: 0.75; cursor: not-allowed; }
+.wtt__hint { display: block; min-height: 0; margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.wtt__hint:empty { display: none; }
 /* the evidence starter: a card before the first run saying who will appear, then one line per view */
 .ev-starter { margin: 8px 0; }
 .ev-starter .kicker { margin: 0 0 8px; }
@@ -109,6 +113,7 @@
    evidence column use the soft accent tint, not solid Ping red; the one solid primary on the page is the agent column's Send / Run.
    Pressed is still told apart by tint, border and weight (and aria-pressed), never by colour alone. */
 .evcol button[aria-pressed="true"], .evcol button.primary { background: var(--accent-soft); background-image: none; color: var(--text); border: 1px solid color-mix(in oklab, var(--accent) 45%, var(--border)); box-shadow: none; font-weight: 700; }
+.evcol button[aria-pressed="true"], .agentcol button[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--accent); } /* pressed is a bar as well as a tint, never colour alone */
 .evcol .dk-label--on { color: var(--text); border-color: color-mix(in oklab, var(--accent) 55%, var(--border)); }
 .evcol .rl-f { border-top-color: color-mix(in oklab, var(--lane, var(--border)) 35%, var(--muted)); }
 .evcol .rl-f__n { border-color: color-mix(in oklab, var(--lane, var(--border)) 35%, var(--muted)); }
@@ -151,7 +156,7 @@
 .agentcol__now-k { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .agentcol__now[data-state="held"] .agentcol__now-k { color: var(--status-warn); }
 .agentcol__now[data-state="stopped"] .agentcol__now-k { color: var(--danger-text); }
-.agentcol__jump { position: absolute; left: 0; right: 0; bottom: 8px; margin: 0 auto; width: fit-content; max-width: calc(100% - 24px); white-space: nowrap; min-height: 32px; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px var(--shadow-ink); }
+.agentcol__jump { position: absolute; left: 0; right: 0; bottom: 100%; margin: 0 auto 8px; width: fit-content; max-width: calc(100% - 24px); white-space: nowrap; min-height: 32px; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px var(--shadow-ink); }
 .agentcol__tried { margin-top: 6px; min-height: 28px; padding: 0 8px; border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
 .turn__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .copy-btn { min-height: 28px; padding: 0 8px; border-radius: 6px; font-size: 12px; }

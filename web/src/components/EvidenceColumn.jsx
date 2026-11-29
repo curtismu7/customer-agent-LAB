@@ -77,19 +77,21 @@ export function HopSources({ run }) {
 
 // What the banner above the views may claim: only outcomes the lab can name as a refusal, an approval wait or an allowance; anything else (a guided page,
 // an identity-provider-only run, an error) shows its own word on a neutral card or nothing. Never ALLOWED for something that was not.
-const BANNER_OUTCOME = { PERMIT: "PERMIT", REAL_PERMIT: "PERMIT", PERMIT_THEN_DENY: "DENY", STEP_UP: "HOLD", HITL_REQUIRED: "HOLD", CIBA: "HOLD", REAL_HOLD: "HOLD" };
+const BANNER_OUTCOME = { PERMIT: "PERMIT", REAL_PERMIT: "PERMIT", DELEGATE_AND_EXECUTE: "PERMIT", PERMIT_THEN_DENY: "DENY", REAL_DENY: "DENY", STEP_UP: "HOLD", HITL_REQUIRED: "HOLD", CIBA: "HOLD", REAL_HOLD: "HOLD" };
 export function decisionOf(run, text) {
   if (!run || run.kind === "guided") return null;
   const o = String(run.outcome || "");
   const outcome = BANNER_OUTCOME[o] || (o.startsWith("DENY") ? "DENY" : o);
-  return { outcome, text: String(text || "").slice(0, 200) };
+  // Real mode, but this use case is not one SE serves: the engine ran it on Mock, and the banner says so (rule 19).
+  const mock = run.realGate && run.realGate.real === false ? "Ran on the Mock engine (Real mode, but this use case is not served by the real servers). " : "";
+  return { outcome, text: (mock + String(text || "")).slice(0, 200) };
 }
 
 // The lab's evidence column is the shared agent-run EvidenceColumn (the same four views, starter card, reel strip, Replay and Save in every agent demo)
 // with this lab's pieces in its slots: go deeper, Why and the hop sources above the view chips, the hand-off summary instead of the views, the lab's own
 // Topology and Tokens, the Quick Config choice of view, and the use-case panel (Run, inputs, raw result) at the bottom.
 //   live: what useRevealedHops returned for this run (hops arrive one by one for a run just received; a run shown again appears at once)
-export default function EvidenceColumn({ run, live, selHop, onSelect, config, onTab, onFull, vertical, resetSignal, lastRun, uc, catalog, userId, showHandoff, why, decisionText, saveTurns, children }) {
+export default function EvidenceColumn({ run, live, mode, selHop, onSelect, config, onTab, onFull, vertical, resetSignal, lastRun, uc, catalog, userId, showHandoff, why, decisionText, saveTurns, children }) {
   const hops = run?.hops || [];
   const shown = live.shown;
   const tabs = VIEWS.filter((v) => DIAGRAMS.includes(v) || config.views.tokens === "embedded");
@@ -106,7 +108,7 @@ export default function EvidenceColumn({ run, live, selHop, onSelect, config, on
   return (
     <SharedEvidenceColumn
       hops={hops} shown={shown} started={Boolean(run)} selected={sel} onSelect={onSelect} onCloseDetail={() => onSelect(null)}
-      decision={run && done ? decisionOf(run, decisionText) : null}
+      decision={run && done && !(uc && routeOf(uc).route === "Guide") ? decisionOf(run, decisionText) : null}
       views={tabs} view={tab} onView={onTab} JsonView={Json} holds="terminal"
       viewContent={{ topology: <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={lastRun} />, ...(tokens ? { tokens } : {}) }}
       count={count} working={Boolean(run) && live.playing}
@@ -120,7 +122,9 @@ export default function EvidenceColumn({ run, live, selHop, onSelect, config, on
       )}
       replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}
       hint="Click a step, an actor or a tool-call pill for its full detail."
-      onReplay={live.replay} saveTurns={saveTurns}
+      onReplay={live.replay} onSkip={live.skip} saveTurns={saveTurns}
+      noViewText="No evidence view is embedded. Pick a tab, or turn one on in Quick Config."
+      starterCast={["browser", { id: "idp", label: mode === "live" ? "PingOne" : "Mock IdP" }, "agent", "gateway", "authorize", "mcp"]}
     >
       {children}
     </SharedEvidenceColumn>

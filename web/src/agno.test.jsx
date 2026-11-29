@@ -925,6 +925,10 @@ describe("agent-run: a hold the lab simulates is the end of the run, and the ban
     expect(o("DENY_403")).toBe("DENY");
     expect(o("PERMIT_THEN_DENY")).toBe("DENY");
     expect(["STEP_UP", "HITL_REQUIRED", "CIBA", "REAL_HOLD"].map((x) => o(x))).toEqual(["HOLD", "HOLD", "HOLD", "HOLD"]);
+    expect(o("REAL_DENY")).toBe("DENY");              // a Real refusal reads REFUSED like the Mock one
+    expect(o("DELEGATE_AND_EXECUTE")).toBe("PERMIT"); // an agent-to-agent success
+    expect(decisionOf({ outcome: "PERMIT", realGate: { real: false, reason: "x" } }, "t").text).toMatch(/^Ran on the Mock engine \(Real mode/); // Mock in Real mode says so (rule 19)
+    expect(decisionOf({ outcome: "PERMIT", realGate: { real: true } }, "t").text).toBe("t");
     expect(o("LIVE_OK")).toBe("LIVE_OK"); // identity provider only: its own word, on a neutral card
     expect(o("REAL_ERROR")).toBe("REAL_ERROR");
     expect(decisionOf({ outcome: "GUIDED_LEARNING", kind: "guided" }, "t")).toBeNull();
@@ -986,5 +990,74 @@ describe("agent-run: the lab's own CSS never overrides the shared columns (the A
   });
   test("the Ping mark is served from the page's own origin (public/branding/ping-logo.png)", () => {
     expect(readFileSync(join(process.cwd(), "public/branding/ping-logo.png")).length).toBeGreaterThan(1000);
+  });
+});
+
+describe("agent-run: review fixes in the lab", () => {
+  test("a Guide-routed use case that the engine computed has no banner and no reply in the saved file (the chat says it is a guide)", async () => {
+    ROUTES.UC5 = { route: "Guide", app: null, basis: null };
+    let blob = null;
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn((b) => { blob = b; return "blob:g"; }), revokeObjectURL: vi.fn() }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      await boot();
+      const u = userEvent.setup();
+      await u.click(screen.getByTestId("uc-UC5"));
+      await u.click(await screen.findByTestId("run"));
+      await screen.findByTestId("turn-guide-say");
+      await waitFor(() => expect(screen.getByTestId("replay-run").getAttribute("aria-disabled")).toBeNull());
+      expect(screen.queryByTestId("verdict-banner")).toBeNull();
+      await u.click(screen.getByTestId("save-run"));
+      const text = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob); });
+      expect(JSON.parse(text).turns).toEqual([]); // the chat has no reply for a Guide, so the saved file has none either
+    } finally { delete ROUTES.UC5; }
+  });
+
+  test("Save run writes agent-run/1 with the turn's words, who answered and the OUTCOME; Replay is wired; Copy copies the reply", async () => {
+    let blob = null;
+    const create = vi.fn((b) => { blob = b; return "blob:x"; });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {}); // jsdom cannot navigate to a blob: url
+    const readBlob = (b) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(b); });
+    await boot();
+    const u = userEvent.setup(); // installs its own clipboard
+    await pickPrompt(u, "UC5");
+    const turn = await screen.findByTestId("turn");
+    await within(turn).findByTestId("turn-answer");
+    await u.click(within(turn).getByRole("button", { name: "Copy reply" }));
+    expect(await navigator.clipboard.readText()).toBe(within(turn).getByTestId("turn-answer-text").textContent);
+    await u.click(screen.getByTestId("save-run"));
+    expect(create).toHaveBeenCalledTimes(1);
+    const file = JSON.parse(await readBlob(blob));
+    expect(file.format).toBe("agent-run/1");
+    expect(file.turns).toHaveLength(1);
+    expect(file.turns[0]).toMatchObject({ you: "use the wrong scope", outcome: expect.any(String) });
+    expect(file.turns[0].outcome).toBe(within(turn).getByTestId("turn-outcome").textContent); // the verdict is in the file, not null
+    expect(file.turns[0].text).toBeTruthy();
+    expect(file.hops.length).toBeGreaterThan(0);
+    await u.click(screen.getByTestId("replay-run")); // wired: it does not throw and the run stays on screen
+    expect(screen.getByTestId("evidence-count").textContent).toMatch(/^UC5 ·/);
+  });
+
+  test("New chat does not leave the previous run's Now line over the empty starter; the starter card names Mock IdP in Mock", async () => {
+    await boot();
+    expect(screen.getByTestId("starter-actor-idp").textContent).toMatch(/Mock IdP/);
+    const u = userEvent.setup();
+    await pickPrompt(u, "UC1");
+    await screen.findByTestId("turn-answer");
+    expect(screen.getByTestId("now-line")).toBeTruthy();
+    await u.click(screen.getByTestId("new-chat"));
+    expect(screen.getByTestId("starters")).toBeTruthy();
+    expect(screen.queryByTestId("now-line")).toBeNull();
+  });
+
+  test("the no-view message keeps its Quick Config pointer", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("qc-open"));
+    await u.click(screen.getByTestId("qc-sequence-off"));
+    await u.click(screen.getByTestId("qc-tokens-off")); // Sequence and Tokens are the embedded defaults: with both off, no view is embedded
+    await u.click(screen.getByTestId("qc-close"));
+    expect(screen.getByTestId("no-view").textContent).toMatch(/Pick a tab, or turn one on in Quick Config/);
   });
 });
