@@ -1,15 +1,17 @@
 import { replyOf } from "../chat";
-import PingSpinner from "./PingSpinner";
 import { isHandoff, routeOf } from "../handoff";
 import { outcomeState } from "../lib";
 import { visible } from "../safeText";
 import { Tag } from "./Bits";
 import { HandoffCard } from "./HandoffCard";
+import PingSpinner from "../agent-run/PingSpinner";
+import CopyButton from "../agent-run/CopyButton";
 
 // One exchange: what the visitor typed (or picked), then ONE reply: the agent's answer, or the refusal or hold as the system that answered gave it,
 // labelled with who answered. How the use case was chosen, the hops, the tokens, go deeper and the use case panel are in the evidence column, not
-// here (owner, 2026-11-09).
-export default function Turn({ turn, onHop, onPreview, userId, running }) {
+// here (owner, 2026-11-09). The shared column's renderTurn slot replaces ITS default turn, so this one carries what every agent has: the dancing Ping
+// mark while it works, a Copy button on the reply and the governance line (governanceOf(hops), passed in).
+export default function Turn({ turn, onHop, onPreview, userId, running, governance }) {
   const res = turn.result;
   const run = res?.ok ? res.body.run : null;
   const uc = turn.uc;
@@ -42,7 +44,7 @@ export default function Turn({ turn, onHop, onPreview, userId, running }) {
               {" "}The evidence is not kept: run it again to see it.
             </p>
           )}
-          {turn.status === "running" && <p data-testid="turn-running"><PingSpinner size={36} label="Working on it" /></p>}
+          {turn.status === "running" && <div data-testid="turn-running"><PingSpinner size={44} label="Working on it…" /></div>}
           {res && !res.ok && <p className="turn__refused" data-testid="turn-refused">The server refused this run{res.status ? ` (HTTP ${res.status})` : " (no answer)"}: {visible(res.body?.detail || res.body?.message || "no reason given")}</p>}
           {run && guide && <p data-testid="turn-guide-say">This one is a guide: the learning pages and scripts cover it, and there is no lab for it yet.</p>}
           {reply?.approval && (
@@ -55,9 +57,10 @@ export default function Turn({ turn, onHop, onPreview, userId, running }) {
           {reply && !reply.approval && (
             <div className="turn__answer" data-testid="turn-answer">
               <p data-testid="turn-answer-text">{visible(reply.text)}</p>
-              <span><Tag state={outcomeState(run.outcome)} testId="turn-outcome">{run.outcome}</Tag>{turn.preview && <> <Tag state="info">preview, mock engine</Tag></>}</span>
+              <span className="turn__tools"><Tag state={outcomeState(run.outcome)} testId="turn-outcome">{run.outcome}</Tag>{turn.preview && <> <Tag state="info">preview, mock engine</Tag></>} {reply.text && <CopyButton text={reply.text} label="Copy reply" />}</span>
             </div>
           )}
+          {reply && governance && <p className="turn__gov" data-testid="turn-governance"><span className="turn__gov-k">Governance</span> {governance.text}</p>}
           {run && <button type="button" className="turn__ev" onClick={() => onHop?.(turn, null)} data-testid="turn-evidence">See evidence →</button>}
         </div>
       </div>

@@ -1,13 +1,10 @@
 import { Fragment } from "react";
-import SequenceView from "../evidence/SequenceView";
-import MovieReel from "../evidence/MovieReel";
-import StepDetailPanel from "../evidence/StepDetailPanel";
-import { ACTORS } from "../evidence/lanes";
+import SharedEvidenceColumn from "../agent-run/EvidenceColumn";
 import DiagramView from "./DiagramView";
 import TokenView from "./TokenView";
-import { DIAGRAMS, VIEWS, VIEW_LABEL } from "../quickConfig";
+import { DIAGRAMS, VIEWS } from "../quickConfig";
 import { appsOf, handoffCarry, routeOf } from "../handoff";
-import { SourceTag, Tag } from "./Bits";
+import { Json, SourceTag, Tag } from "./Bits";
 import { notRunText, ranCount } from "../lib";
 import { HANDOFF_WHY } from "../chat";
 import { visible } from "../safeText";
@@ -63,7 +60,7 @@ export function HopSources({ run }) {
   if (!hops.length) return null;
   const real = run.kind === "real" || run.kind === "live";
   return (
-    <div className="evwhy" data-testid="hop-sources">
+    <div className="evwhy evwhy--chips" data-testid="hop-sources">
       <p className="kicker">Where each hop ran</p>
       {run.realGate && run.realGate.real === false && <p className="muted" data-testid="hop-sources-why">Real mode, but this use case runs Mock: {visible(run.realGate.reason)}.</p>}
       {run.kind === "live" && <p className="muted">Real, identity provider only: two calls with the old worker client, nothing past the identity provider.</p>}
@@ -78,76 +75,58 @@ export function HopSources({ run }) {
   );
 }
 
-// `children`: the selected use case's panel (inputs, persona, Run and the raw result), at the bottom of the column (owner, 2026-11-09).
-export default function EvidenceColumn({ run, selHop, onSelect, config, onTab, onFull, vertical, resetSignal, lastRun, uc, catalog, userId, showHandoff, why, children }) {
+// What the banner above the views may claim: only outcomes the lab can name as a refusal, an approval wait or an allowance; anything else (a guided page,
+// an identity-provider-only run, an error) shows its own word on a neutral card or nothing. Never ALLOWED for something that was not.
+const BANNER_OUTCOME = { PERMIT: "PERMIT", REAL_PERMIT: "PERMIT", DELEGATE_AND_EXECUTE: "PERMIT", PERMIT_THEN_DENY: "DENY", REAL_DENY: "DENY", STEP_UP: "HOLD", HITL_REQUIRED: "HOLD", CIBA: "HOLD", REAL_HOLD: "HOLD" };
+export function decisionOf(run, text) {
+  if (!run || run.kind === "guided") return null;
+  const o = String(run.outcome || "");
+  const outcome = BANNER_OUTCOME[o] || (o.startsWith("DENY") ? "DENY" : o);
+  // Real mode, but this use case is not one SE serves: the engine ran it on Mock, and the banner says so (rule 19).
+  const mock = run.realGate && run.realGate.real === false ? "Ran on the Mock engine (Real mode, but this use case is not served by the real servers). " : "";
+  return { outcome, text: (mock + String(text || "")).slice(0, 200) };
+}
+
+// The lab's evidence column is the shared agent-run EvidenceColumn (the same four views, starter card, reel strip, Replay and Save in every agent demo)
+// with this lab's pieces in its slots: go deeper, Why and the hop sources above the view chips, the hand-off summary instead of the views, the lab's own
+// Topology and Tokens, the Quick Config choice of view, and the use-case panel (Run, inputs, raw result) at the bottom.
+//   live: what useRevealedHops returned for this run (hops arrive one by one for a run just received; a run shown again appears at once)
+export default function EvidenceColumn({ run, live, mode, selHop, onSelect, config, onTab, onFull, vertical, resetSignal, lastRun, uc, catalog, userId, showHandoff, why, decisionText, saveTurns, children }) {
   const hops = run?.hops || [];
+  const shown = live.shown;
   const tabs = VIEWS.filter((v) => DIAGRAMS.includes(v) || config.views.tokens === "embedded");
   const tab = tabs.includes(config.tab) && (config.tab === "tokens" || config.views[config.tab] === "embedded") ? config.tab : null;
-  // Evidence starter (UI standard amendment 1, owner 2026-11-28): before the first run the column is not blank —
-  // a starter card (the cast of a run) above the tabs, and each embedded view shows its starter line. The cast is
-  // six ids the shared lanes.js knows; a lab whose table names one differently drops it rather than crashing.
-  const starter = !run && !showHandoff;
-  const CAST = ["browser", "pingone", "idp", "agent", "gateway", "authorize", "mcp"].filter((id) => ACTORS[id]).slice(0, 6);
-  const STARTER = {
-    sequence: "The sequence diagram draws here: one lane per actor, one arrow per hop of the run.",
-    reel: "The movie reel fills here: one numbered frame per hop, click a frame for the actual call.",
-    topology: "The delegation chain draws here: sign-in to consent to exchange to gateway to tool.",
-    tokens: "The tokens of a run appear here raw and decoded: user, agent, delegated. Client secrets and passwords never reach this page.",
-  };
+  const sel = selHop != null && shown.some((h) => h.n === selHop) ? selHop : null; // a hop that has not been drawn yet cannot be open
+  const count = run ? `${run.useCase?.id} · ${ranCount(shown)} hops${notRunText(shown)}${run.kind === "real" ? " · REAL" : run.mode === "mock" ? " · MOCK engine" : run.mode === "live" ? " · LIVE, identity provider only" : ""}` : "nothing run yet";
+  const tokens = run ? (
+    <div data-testid="evidence-tokens">
+      <p className="muted">The tokens this run used, raw and decoded. {run.kind === "real" ? <>Every one is a REAL token <Tag state="ok">REAL</Tag> from your PingOne environment, shown raw for teaching; they expire in minutes. Client secrets and your password are never sent to this page.</> : run.mode === "live" ? "A live token is masked: the server never sends its raw value." : <>Every one is a MOCK token <Tag state="info">MOCK</Tag> issued by this lab and signed with a public mock key; showing it raw is the point (education).</>}</p>
+      <TokenView tokens={run.tokens} />
+    </div>
+  ) : undefined;
+  const done = live.done; // Why and the hop list tell how the run went: not before the views have drawn it
   return (
-    <section className="evcol" aria-label="Evidence" data-testid="evidence-column">
-      <header className="evcol__head">
-        <h2 className="evcol__title"><span className="step-num" aria-hidden="true">2</span>Evidence</h2>
-        <span className="muted" data-testid="evidence-count">{run ? `${run.useCase?.id} · ${ranCount(hops)} hops${notRunText(hops)}${run.kind === "real" ? " · REAL" : run.mode === "mock" ? " · MOCK engine" : run.mode === "live" ? " · LIVE, identity provider only" : ""}` : "nothing run yet"}</span>
-        <span className="spacer" />
-        <button type="button" onClick={() => onFull("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button>
-      </header>
-      {starter && (
-        <div className="ev-starter" data-testid="evidence-starter">
-          <p className="kicker">What you will see after the first run</p>
-          <ul className="ev-starter__cast" aria-label="The actors of a run">
-            {CAST.map((id) => {
-              const a = ACTORS[id];
-              return (
-                <li key={id} className="ev-starter__actor" style={{ "--lane": `var(--lane-${a.lane})` }}>
-                  <span className="ev-ini" aria-hidden="true">{a.initials}</span>
-                  <span><b>{a.label}</b></span>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="muted">Pick a prompt in the agent column and press Run: the decision card, the diagram of every hop and the tokens land here, step by step.</p>
-        </div>
-      )}
-      {showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : (
+    <SharedEvidenceColumn
+      hops={hops} shown={shown} started={Boolean(run)} selected={sel} onSelect={onSelect} onCloseDetail={() => onSelect(null)}
+      decision={run && done && !(uc && routeOf(uc).route === "Guide") ? decisionOf(run, decisionText) : null}
+      views={tabs} view={tab} onView={onTab} JsonView={Json} holds="terminal"
+      viewContent={{ topology: <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={lastRun} />, ...(tokens ? { tokens } : {}) }}
+      count={count} working={Boolean(run) && live.playing}
+      headerExtra={<button type="button" onClick={() => onFull("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button>}
+      lead={showHandoff ? null : (
         <>
-          {/* A Here + go deeper use case: the lab that covers this run in depth (moved out of the chat, owner 2026-11-09). */}
           {run && uc && run.useCase?.id === uc.id && <GoDeeper uc={uc} vertical={vertical} userId={userId} />}
-          {run && <Why steps={why} testId="evidence-why" />}
-          {run && <HopSources run={run} />}
-          {/* A segmented control, not a second tablist: the page's tabpanel is the agent area itself. Pressed = the view on show. */}
-          <div className="evtabs seg" role="group" aria-label="Evidence view" data-testid="evidence-tabs">
-            {tabs.map((v) => (
-              <button key={v} type="button" aria-pressed={tab === v} aria-controls="evpanel" onClick={() => onTab(v)} data-testid={`evtab-${v}`}>{VIEW_LABEL[v]}</button>
-            ))}
-          </div>
-          <div id="evpanel" role="region" aria-label={tab ? `${VIEW_LABEL[tab]} view` : "Evidence view"} className="evcol__panel" data-view={tab || "none"}>
-            {!tab && <p className="muted" data-testid="no-view">No evidence view is embedded. Pick a tab, or turn one on in Quick Config.</p>}
-            {tab === "sequence" && <SequenceView hops={hops} selected={selHop} onSelect={onSelect} />}
-            {tab === "reel" && <MovieReel hops={hops} selected={selHop} onSelect={onSelect} />}
-            {(tab === "sequence" || tab === "reel") && hops.length > 0 && selHop != null && <StepDetailPanel hops={hops} selected={selHop} onSelect={onSelect} onClose={() => onSelect(null)} />}
-            {(tab === "sequence" || tab === "reel") && hops.length > 0 && selHop == null && <p className="muted">Click a step, an actor or a tool-call pill for its full detail.</p>}
-            {tab === "topology" && <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={lastRun} />}
-            {tab === "tokens" && (
-              <div data-testid="evidence-tokens">
-                <p className="muted">The tokens this run used, raw and decoded. {run?.kind === "real" ? <>Every one is a REAL token <Tag state="ok">REAL</Tag> from your PingOne environment, shown raw for teaching; they expire in minutes. Client secrets and your password are never sent to this page.</> : run?.mode === "live" ? "A live token is masked: the server never sends its raw value." : <>Every one is a MOCK token <Tag state="info">MOCK</Tag> issued by this lab and signed with a public mock key; showing it raw is the point (education).</>}</p>
-                {run ? <TokenView tokens={run.tokens} /> : <p className="ev-empty" data-testid="tokens-starter">{STARTER.tokens}</p>}
-              </div>
-            )}
-          </div>
+          {run && done && <Why steps={why} testId="evidence-why" />}
+          {run && done && <HopSources run={run} />}
         </>
       )}
+      replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}
+      hint="Click a step, an actor or a tool-call pill for its full detail."
+      onReplay={live.replay} onSkip={live.skip} saveTurns={saveTurns}
+      noViewText="No evidence view is embedded. Pick a tab, or turn one on in Quick Config."
+      starterCast={["browser", { id: "idp", label: mode === "live" ? "PingOne" : "Mock IdP" }, "agent", "gateway", "authorize", "mcp"]}
+    >
       {children}
-    </section>
+    </SharedEvidenceColumn>
   );
 }

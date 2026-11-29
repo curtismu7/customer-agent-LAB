@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import SharedAgentColumn from "../agent-run/AgentColumn";
+import { governanceOf } from "../agent-run/governance";
 import { outcomeState } from "../lib";
+import { replyOf } from "../chat";
 import { routeOf } from "../handoff";
 import { Tag } from "./Bits";
 import Turn from "./Turn";
 
-const STATUS = { idle: ["Ready", "info"], running: ["Running", "info"], waiting: ["Waiting for you", "warn"], handoff: ["Ready to hand off", "info"], done: ["Done", "ok"], refused: ["Refused", "bad"] };
+// The lab's agent column is the shared agent-run AgentColumn (every agent demo has the same one) fed this lab's data and its own pieces through the
+// slots: the turn (Turn.jsx: reply, hand-off card, approval card, notes, restored text), the four starter cards, the "What to type" prompt picker
+// (groups: Runs here / Opens its own app) and the composer. Nothing the lab's own column had is dropped.
+
+const STATUS = { idle: "idle", running: "running", waiting: "waiting", handoff: "handoff", done: "done", refused: "refused" };
 
 // "Banking · Fabrikam Bank": the vertical's name, then its brand when that says something more.
 export const verticalHeading = (id, label) => {
@@ -12,36 +18,6 @@ export const verticalHeading = (id, label) => {
   return label && label.toLowerCase() !== name.toLowerCase() ? `${name} · ${label}` : name || label || "";
 };
 const opensApp = (p) => p.route === "Hand off";
-
-// What to type, per vertical: always visible above the input (owner rule). The prompts that run here come first; the ones whose use case opens
-// its own app sit in their own group. A stub vertical says it has no demo pack yet.
-// What to type, per vertical: always visible above the input (owner rule). The prompts that run here come first; the ones whose use case opens
-// its own app sit in their own group. A stub vertical says it has no demo pack yet.
-// Prompt picker (UI standard amendment 2, owner 2026-11-28): one collapsed select above the composer instead of a chip
-// wall; picking an option calls onSay the same way a chip did. The chips' fill-flash-send lives in the parent's onSay.
-export function WhatToType({ prompts, vertical, verticalLabel, stub, onSay, disabled }) {
-  const heading = verticalHeading(vertical, verticalLabel);
-  const here = prompts.filter((p) => !opensApp(p));
-  const away = prompts.filter(opensApp);
-  return (
-    <section className="wtt" aria-label={`What to type, ${heading}`} data-testid="what-to-type">
-      <p className="kicker" data-testid="wtt-heading">What to type · {heading}</p>
-      {stub ? <p className="muted" data-testid="wtt-stub">{heading}: no demo pack yet. Pick Banking, Healthcare or Retail to chat.</p> : prompts.length === 0 ? <p className="muted">Loading the prompts...</p> : (
-        <>
-          <div className="wtt__picker" data-testid="wtt-picker">
-            <label className="sr-only" htmlFor="wtt-select">Pick a prompt</label>
-            <select id="wtt-select" value="" disabled={disabled} aria-label={`Pick a prompt, ${heading}`} data-testid="wtt-select"
-              onChange={(e) => { const p = prompts.find((x) => x.uc === e.target.value); if (p) onSay(p.text, "chip"); e.currentTarget.value = ""; }}>
-              <option value="" disabled>{`Pick a prompt (${prompts.length})`}</option>
-              {here.length > 0 && <optgroup label="Runs here">{here.map((p) => <option key={p.uc} value={p.uc}>{p.text}</option>)}</optgroup>}
-              {away.length > 0 && <optgroup label="Opens its own app">{away.map((p) => <option key={p.uc} value={p.uc}>{p.text}</option>)}</optgroup>}
-            </select>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
 
 // First open: the agent's name and four starter cards from the vertical's prompts.
 function Starters({ agent, brand, prompts, onSay, stub }) {
@@ -68,46 +44,42 @@ function Starters({ agent, brand, prompts, onSay, stub }) {
   );
 }
 
-export default function AgentColumn({ agent, brand, userId, vertical, verticalLabel, stub, prompts, turns, status, onSay, onHop, onPreview, running }) {
-  const [text, setText] = useState("");
-  const endRef = useRef(null);
-  // Keep the newest reply in view inside the column's own scroller (never scrollIntoView, which would also scroll the page).
-  useEffect(() => {
-    const box = endRef.current?.parentElement;
-    const last = box?.querySelector(".turn:last-child");
-    if (!box || !last || box.scrollHeight <= box.clientHeight) return;
-    let top = last.offsetTop - box.offsetTop - 8;
-    // A hand-off reply taller than the column: keep its card whole in view.
-    const card = last.querySelector('[data-testid="handoff-card"]');
-    if (card) { const b = box.getBoundingClientRect(); const bottom = card.getBoundingClientRect().bottom - b.top + box.scrollTop + 8; top = Math.max(top, bottom - box.clientHeight); }
-    box.scrollTop = Math.max(0, top);
-  }, [turns.length, turns[turns.length - 1]?.status]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [word, state] = STATUS[status] || STATUS.idle;
-  const send = (e) => { e.preventDefault(); if (!text.trim() || running) return; onSay(text, "typed"); setText(""); };
+// The shared column's own turn shape: what its smart scroll, its busy state and its history read. The lab's turn (the real one) rides along as `lab`.
+export function sharedTurn(t) {
+  if (t.status === "note") return { id: t.id, lab: t };
+  const run = t.result?.ok ? t.result.body.run : null;
+  const guide = t.uc && routeOf(t.uc).route === "Guide";
+  const reply = run && !guide ? replyOf(run) : null;
+  return { id: t.id, you: t.said, working: t.status === "running", text: reply ? reply.text || "" : "", extra: reply?.approval ? 1 : 0, governance: reply ? governanceOf(run.hops) : null, lab: t };
+}
+// The prompts the visitor typed or picked from What to type (not the synthetic "Run UC (picked from the list)" lines), for Up / Down and "tried".
+export const promptsOf = (turns) => turns.filter((t) => t.status !== "note" && t.said && t.how !== "picked").map((t) => t.said);
+
+export default function AgentColumn({ agent, brand, userId, vertical, verticalLabel, stub, prompts, turns, status, onSay, onHop, onPreview, running, now }) {
+  const heading = verticalHeading(vertical, verticalLabel);
+  const here = prompts.filter((p) => !opensApp(p));
+  const away = prompts.filter(opensApp);
+  const item = (p) => ({ id: p.uc, text: p.text, title: `${opensApp(p) ? "Hands off" : "Runs"} ${p.uc} ${p.title}`, testId: `wtt-${p.uc}`, onPick: () => onSay(p.text, "chip") });
+  const picker = !stub && prompts.length > 0
+    ? { heading: `What to type · ${heading}`, label: "Pick a prompt to run", groups: [{ label: "Runs here", items: here.map(item) }, ...(away.length ? [{ label: "Opens its own app", items: away.map(item) }] : [])] }
+    : null;
+  const note = stub ? <p className="muted" data-testid="wtt-stub">{heading}: no demo pack yet. Pick Banking, Healthcare or Retail to chat.</p> : prompts.length === 0 ? <p className="muted">Loading the prompts...</p> : null;
+  const foot = picker ? null : <section className="wtt" aria-label={`What to type, ${heading}`} data-testid="what-to-type"><p className="kicker" data-testid="wtt-heading">What to type · {heading}</p>{note}</section>;
+  const mapped = turns.map(sharedTurn);
+  const last = turns[turns.length - 1];
   return (
-    <section className="agentcol" aria-label="Agent" data-testid="agent-column" data-talking={turns.length ? "true" : undefined}>
-      <header className="agentcol__head">
-        <span className="avatar avatar--agent" aria-hidden="true">AI</span>
-        <p className="agentcol__who"><b>{agent || "agent"}</b> acting for {userId || "the customer"} · {brand || verticalLabel}</p>
-        <Tag state={state} testId="agent-status">{word}</Tag>
-      </header>
-      <div className="agentcol__scroll">
-        {turns.length === 0 ? <Starters agent={agent} brand={brand} prompts={prompts} onSay={onSay} stub={stub} /> : (
-          <ol className="turns" aria-label="Conversation" data-testid="turns">
-            {turns.map((t) => <Turn key={t.id} turn={t} onHop={onHop} onPreview={onPreview} userId={userId} running={running} />)}
-          </ol>
-        )}
-        <div ref={endRef} />
-      </div>
-      <div className="agentcol__foot">
-        <WhatToType prompts={prompts} vertical={vertical} verticalLabel={verticalLabel} stub={stub} onSay={onSay} disabled={running} />
-        <form className="composer" onSubmit={send}>
-          <label className="sr-only" htmlFor="composer-input">Message the agent</label>
-          <input id="composer-input" type="text" value={text} maxLength={400} onChange={(e) => setText(e.target.value)} placeholder={stub ? "No demo pack for this vertical yet" : "Type what a customer would say"} autoComplete="off" data-testid="composer-input" />
-          <button type="submit" className="primary" aria-disabled={running || !text.trim() ? "true" : undefined} data-testid="composer-send">Send</button>
-        </form>
-      </div>
-    </section>
+    <SharedAgentColumn
+      agent={{ initials: "AI", name: agent || "agent", actingFor: `${userId || "the customer"} · ${brand || verticalLabel}` }}
+      status={STATUS[status] || "idle"}
+      now={now}
+      starter={<Starters agent={agent} brand={brand} prompts={prompts} onSay={onSay} stub={stub} />}
+      turns={mapped}
+      renderTurn={(st) => <Turn key={st.id} turn={st.lab} governance={st.governance} onHop={onHop} onPreview={onPreview} userId={userId} running={running} />}
+      scrollKey={last ? `${last.id}:${last.status}` : ""}
+      picker={picker}
+      foot={foot}
+      composer={{ kind: "chat", onSubmit: (text) => onSay(text, "typed"), running, maxLength: 400, history: promptsOf(turns), placeholder: stub ? "No demo pack for this vertical yet" : "Type what a customer would say" }}
+    />
   );
 }
 

@@ -17,6 +17,10 @@ export const ACTORS = {
   privilege: { label: "Privilege gateway", initials: "PV", lane: "privilege", role: "The agent gateway leg that checks the agent key and its grants.", sees: "the agent key and the call", never: "the user's password" },
   registry: { label: "Agent registry", initials: "RG", lane: "registry", role: "The list of registered agents and their owners.", sees: "agent ids and owners", never: "tokens" },
   credentials: { label: "Credential store", initials: "CS", lane: "credentials", role: "Holds the downstream credential that is swapped in for the call.", sees: "the stored credential", never: "the user token" },
+  lab: { label: "Lab server", initials: "LB", lane: "lab", role: "The lab's own server. It looks a command key up in a fixed allow-list and starts the tool with fixed arguments.", sees: "the command key and the tool's output (scrubbed of secrets)", never: "a free-form command or the client secret in any reply" },
+  pingcli: { label: "Ping CLI", initials: "PC", lane: "agent", role: "The pingcli binary, acting for the admin with a worker profile.", sees: "its private profile, the worker token and the API responses", never: "anything outside its private folder" },
+  "pingone-auth": { label: "PingOne token endpoint", initials: "PA", lane: "idp", role: "Issues the worker access token for client credentials.", sees: "the worker client id and secret", never: "what the API returns" },
+  "pingone-api": { label: "PingOne management API", initials: "PM", lane: "mcp", role: "The management API that pingcli pingone api calls with the worker token.", sees: "the bearer token and the request", never: "the client secret" },
   llm: { label: "Agent model", initials: "LM", lane: "llm", role: "The agent's model (here: Scripted intent match, mock). It reads the request and proposes a tool call; the policy decides whether it runs.", sees: "the customer's words and the tools it may call", never: "any token or secret" },
   api: { label: "Resource server", initials: "RS", lane: "api", role: "The back-end API behind the tool. It checks the delegated token itself and returns the data.", sees: "the delegated token and the request", never: "the user's password or the agent secret" },
   database: { label: "Database", initials: "DB", lane: "database", role: "The back end's own data store. Only the API talks to it.", sees: "the API's queries", never: "any token" },
@@ -49,8 +53,8 @@ export const touches = (hop, id) => Boolean(hop) && (hop.from === id || hop.to =
 export const isNote = (hop) => hop.from === hop.to;
 
 // Verdict words: every status carries a word, never colour alone. State maps onto the app's .tag[data-state].
-export const VERDICT_WORD = { ok: "done", deny: "denied", held: "held", obligation: "needs approval", skip: "not in this path" };
-export const VERDICT_STATE = { ok: "ok", deny: "bad", held: "warn", obligation: "warn", skip: "info" };
+export const VERDICT_WORD = { ok: "done", deny: "denied", held: "held", obligation: "needs approval", skip: "not in this path", error: "failed" };
+export const VERDICT_STATE = { ok: "ok", deny: "bad", held: "warn", obligation: "warn", skip: "info", error: "bad" };
 export const verdictWord = (v) => VERDICT_WORD[v || "ok"] || String(v);
 export const verdictState = (v) => VERDICT_STATE[v || "ok"] || "info";
 export const STAGE_STATE = { pass: "ok", fail: "bad", skip: "info" };
