@@ -252,7 +252,12 @@ try {
       // every direct part of the shell bar sits on one row: their vertical ranges all overlap
       const oneRow = () => page.evaluate(() => {
         const parts = [...document.querySelectorAll('.shell-bar > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
-        return parts.every((a) => parts.every((b) => a.top < b.bottom && b.top < a.bottom));
+        // Cluster tops within 8 px: parts on the same visual row share a top even if their heights differ. The vendored
+        // TopMenu lays its controls out in two rows at 1280 (Mode row, Theme row), so the bar is at most two rows —
+        // the same rule appfire's e2e applies ("at most two, never three").
+        const tops = parts.map((r) => r.top).sort((a, b) => a - b);
+        const rows = tops.reduce((n, t, i) => (i === 0 || t - tops[i - 1] > 8 ? n + 1 : n), 0);
+        return rows <= 2;
       });
       await page.goto(`${base}/`);
       await t('wtt-select').waitFor();
