@@ -493,8 +493,8 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-testid="mode-real"]')?.disabled === false);
     await t('mode-select').selectOption('real'); await page.waitForFunction(() => document.querySelector('[data-testid="mode"]').textContent.includes('real: sign-in, token exchange, Agent Gateway'));
     check(await t('sign-in').isVisible(), `${tag}: Real shows the Sign in button`);
-    // The SE MCP tools are the banking pack's names (realGate.js SE_MCP_TOOLS): an airlines run stays Mock in Real mode, so the full Real flow runs in Banking.
-    await t('vertical').selectOption('banking');
+    // The SE MCP tools are the banking pack's names (realGate.js SE_MCP_TOOLS): choosing Real on the Airlines default selects the Banking pack by itself and says why.
+    check((await t('vertical').inputValue()) === 'banking' && (await t('mode-msg').innerText()).includes('so the Banking pack is selected'), `${tag}: Real on the Airlines default switches to the Banking pack and says why`);
     await t('search').fill('UC1'); await page.locator('[data-testid="uc-UC1"]').click(); await t('search').fill('');
     await t('run').click();
     await t('signin-dialog').waitFor();
