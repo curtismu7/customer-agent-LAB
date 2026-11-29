@@ -13,20 +13,12 @@ export const verticalHeading = (id, label) => {
 };
 const opensApp = (p) => p.route === "Hand off";
 
-function Chips({ list, onSay, disabled, label, testId }) {
-  return (
-    <ul className="wtt__list" aria-label={label} data-testid={testId}>
-      {list.map((p) => (
-        <li key={p.uc}>
-          <button type="button" className="wtt__chip" onClick={() => onSay(p.text, "chip")} aria-disabled={disabled ? "true" : undefined} title={`${opensApp(p) ? "Hands off" : "Runs"} ${p.uc} ${p.title}`} data-testid={`wtt-${p.uc}`}>{p.text}</button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // What to type, per vertical: always visible above the input (owner rule). The prompts that run here come first; the ones whose use case opens
 // its own app sit in their own group. A stub vertical says it has no demo pack yet.
+// What to type, per vertical: always visible above the input (owner rule). The prompts that run here come first; the ones whose use case opens
+// its own app sit in their own group. A stub vertical says it has no demo pack yet.
+// Prompt picker (UI standard amendment 2, owner 2026-11-28): one collapsed select above the composer instead of a chip
+// wall; picking an option calls onSay the same way a chip did. The chips' fill-flash-send lives in the parent's onSay.
 export function WhatToType({ prompts, vertical, verticalLabel, stub, onSay, disabled }) {
   const heading = verticalHeading(vertical, verticalLabel);
   const here = prompts.filter((p) => !opensApp(p));
@@ -35,13 +27,17 @@ export function WhatToType({ prompts, vertical, verticalLabel, stub, onSay, disa
     <section className="wtt" aria-label={`What to type, ${heading}`} data-testid="what-to-type">
       <p className="kicker" data-testid="wtt-heading">What to type · {heading}</p>
       {stub ? <p className="muted" data-testid="wtt-stub">{heading}: no demo pack yet. Pick Banking, Healthcare or Retail to chat.</p> : prompts.length === 0 ? <p className="muted">Loading the prompts...</p> : (
-        <div className="wtt__groups">
-          <Chips list={here} onSay={onSay} disabled={disabled} label="Runs here" testId="wtt-here" />
-          {away.length > 0 && <>
-            <p className="wtt__group">Opens its own app</p>
-            <Chips list={away} onSay={onSay} disabled={disabled} label="Opens its own app" testId="wtt-away" />
-          </>}
-        </div>
+        <>
+          <div className="wtt__picker" data-testid="wtt-picker">
+            <label className="sr-only" htmlFor="wtt-select">Pick a prompt</label>
+            <select id="wtt-select" value="" disabled={disabled} aria-label={`Pick a prompt, ${heading}`} data-testid="wtt-select"
+              onChange={(e) => { const p = prompts.find((x) => x.uc === e.target.value); if (p) onSay(p.text, "chip"); e.currentTarget.value = ""; }}>
+              <option value="" disabled>{`Pick a prompt (${prompts.length})`}</option>
+              {here.length > 0 && <optgroup label="Runs here">{here.map((p) => <option key={p.uc} value={p.uc}>{p.text}</option>)}</optgroup>}
+              {away.length > 0 && <optgroup label="Opens its own app">{away.map((p) => <option key={p.uc} value={p.uc}>{p.text}</option>)}</optgroup>}
+            </select>
+          </div>
+        </>
       )}
     </section>
   );

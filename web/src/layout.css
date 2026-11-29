@@ -88,8 +88,14 @@
 .agentcol__scroll { padding: 12px; min-height: 0; overflow-wrap: anywhere; }
 .agentcol__foot { padding: 10px 12px; border-top: 1px solid var(--border); }
 @media (min-width: 900px) {
-  .agentcol { position: sticky; top: 8px; max-height: max(420px, calc(100vh - 196px)); }
+  /* Twice as tall (UI standard amendment 3, owner 2026-11-28): the column scrolls with the page, the
+     transcript scrolls inside it, and the composer pins to the window's bottom edge while the column is
+     in view. The old cap (sticky, max-height 420px) is retired. Below 900px the column sizes to content. */
+  .agentcol { height: max(840px, calc(200vh - 392px)); }
   .agentcol__scroll { flex: 1 1 auto; overflow-y: auto; }
+  .agentcol__foot { display: flex; flex-direction: column; }
+  .agentcol__foot .composer { position: sticky; bottom: 0; background: var(--surface); }
+  .agentcol .turn { scroll-margin-bottom: 96px; }
 }
 .avatar { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); color: var(--text); font-size: 10px; font-weight: 800; }
 .avatar--agent { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
@@ -178,3 +184,16 @@
 .app[data-presenter] { font-size: 18px; }
 .app[data-presenter] .muted { font-size: 16px; }
 .turn--note { display: block; font-size: 13px; padding: 4px 0 4px 10px; border-left: 3px solid var(--focus); overflow-wrap: anywhere; }
+
+/* ===== UI standard amendments (owner 2026-11-28) ===== */
+/* 2: the prompt picker — one select, not a chip wall; accent border matches the composer below it. */
+.wtt__picker { margin: 0 0 8px; }
+.wtt__picker select { width: 100%; min-height: 38px; padding: 4px 8px; font-size: 0.875rem; background: var(--surface-raised, var(--surface)); border-color: var(--accent); border-width: 2px; box-shadow: 0 1px 4px var(--line); }
+/* 1: the evidence starter — the cast of a run before anything has run, and the empty state. */
+.ev-starter { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-top: 4px solid var(--accent); border-radius: 10px; background: var(--surface); }
+.ev-starter .kicker { margin-top: 0; }
+.ev-starter__cast { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; }
+.ev-starter__actor { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); border-top: 3px solid var(--lane); background: var(--surface); color: var(--text); font-weight: 500; font-size: 13px; }
+.ev-starter__actor b { overflow-wrap: anywhere; }
+@media (max-width: 900px) { .ev-starter__cast { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.empty-state { border: 2px dashed var(--border); border-radius: 10px; background: var(--surface-2); padding: 14px 18px; color: var(--muted); font-size: 13px; }
