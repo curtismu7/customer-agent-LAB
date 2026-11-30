@@ -611,6 +611,7 @@ try {
   {
     const tag = 'live-reveal';
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await predismiss(ctx);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
