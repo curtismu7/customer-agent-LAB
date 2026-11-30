@@ -112,6 +112,7 @@ export default function App() {
   const [cfg, setCfg] = useState(() => loadConfig(workspaceId()));
   const [qcOpen, setQcOpen] = useState(false);
   const [turns, setTurns] = useState(resumed?.turns || []);
+  const [pickedSince, setPickedSince] = useState(false); // the visitor chose a use case after the last turn (or New chat): the evidence on screen is then their choice, not left over from an earlier prompt
   const [selHop, setSelHop] = useState(null);
   const [several, setSeveral] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -234,7 +235,7 @@ export default function App() {
   // A use case whose lab inputs name a persona (UC21 needs premium) selects it, so the first Run gives the result the page shows and the README promises.
   const personaFor = (u) => { const needs = u?.labInputs?.persona; return needs && personas.includes(needs) ? needs : null; };
   const pick = (id) => {
-    setSelectedId(id);
+    setSelectedId(id); setPickedSince(true);
     setSelHop(null);
     const u = allUc.find((x) => x.id === id);
     const needs = personaFor(u);
@@ -289,7 +290,7 @@ export default function App() {
   useEffect(() => { dropPick(); }, [vertical]);
   const answer = (said, source, m, brainNote) => {
     const u = m ? allUc.find((x) => x.id === m.uc) : null;
-    if (!u) { const id = ++turnSeq.current; setTurns((ts) => [...ts, { id, said, status: "nomatch", source, brainNote }]); return; }
+    if (!u) { const id = ++turnSeq.current; setTurns((ts) => [...ts, { id, said, status: "nomatch", source, brainNote }]); setPickedSince(false); return; }
     const who = personaFor(u) || persona;
     setSelectedId(u.id); setSelHop(null); setPersona(who);
     if (isHandoff(u)) { const id = ++turnSeq.current; setTurns((ts) => [...ts, { id, said, uc: u, vertical, how: m.how, status: "handoff", source, brainNote }]); return; }
@@ -457,7 +458,7 @@ export default function App() {
           {current === "agent" && !page && (
             <div className="agno" data-several={several ? "true" : undefined}>
               {!presenter && (
-                <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); }} mode={mode} host={cast.castHost} several={several} setSeveral={setSeveral} agent={cast.castAgent}
+                <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); setPickedSince(false); }} mode={mode} host={cast.castHost} several={several} setSeveral={setSeveral} agent={cast.castAgent}
                   vertical={vertical} verticals={verticals} onVertical={pickVertical} sessions={sessions} onSession={pick}
                   brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))}>
                   <UseCasePicker catalog={catalog} selectedId={selectedId} onPick={pick} failed={!catalog && !!error} keep={several ? isHandoff : null} />
@@ -475,7 +476,7 @@ export default function App() {
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
                   <EvidenceColumn run={evRun} live={live} mode={mode} decisionText={decisionText} saveTurns={saveTurns} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
-                    vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why}>
+                    vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why} stale={!evRun || pickedSince ? false : lastTurn?.status === "nomatch" ? "nomatch" : shownTurns.length === 0 ? "empty" : false}>
                     {uc && (
                       <details className="ucpanel" open ref={runRef} data-testid="uc-panel">
                         <summary>Use case {uc.id}: inputs, persona, Run and the raw result</summary>

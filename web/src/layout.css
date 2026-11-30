@@ -24,12 +24,17 @@
 .statusline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
 .statusline .notice { flex-basis: 100%; margin: 0; }
 .spacer { flex: 1 1 auto; }
-.kicker { margin: 10px 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.kicker { margin: 10px 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 @media (max-width: 600px) {
   .shell-nav { order: 3; flex-basis: 100%; }
   .shell-right { gap: 4px; }
-  .shell-right button, .shell-nav__list button { padding: 4px 8px; font-size: 13px; }
+  .shell-right button, .shell-nav__list button { padding: 4px 8px; font-size: 13px; min-height: 44px; } /* touch targets: 44px on a phone */
+  .shell-right select, .shell-more select { min-height: 44px; }
+  .shell-brand { max-width: none; } /* the brand keeps its name on one line; the controls wrap under it */
+  .shell-name { white-space: nowrap; font-size: 15px; }
   .shell-bar { gap: 6px 12px; padding: 8px 16px; }
+  .setup .pick__track summary { min-height: 44px; box-sizing: border-box; padding-block: 12px; } /* stays display: list-item, so the disclosure triangle shows */
+  .sessions__item { min-height: 44px; display: flex; align-items: center; }
   .statusline .chip { display: none; } /* the shell badge already names the mode on a phone */
 }
 
@@ -69,6 +74,9 @@
 .setup .pick__badges { display: none; }
 .setup .pick__item[aria-pressed="true"] .pick__badges { display: flex; } /* the sidebar stays compact: badges show on the selected row */
 .pick__badges .tag { font-size: 11px; }
+/* Selected rows and toggles in the sidebar and Quick Config: the same quiet tint and bar the shared columns use (agent-run.css), so Send is the only solid red button
+   on the page and a selection is told apart by tint, border, weight and the bar, never by red alone (fleet UI standard, section 13) */
+.setup button[aria-pressed="true"], .qc button[aria-pressed="true"] { background: var(--accent-soft); background-image: none; color: var(--text); border: 1px solid var(--accent); box-shadow: inset 0 -3px 0 var(--danger-text); font-weight: 700; } /* the bar uses --danger-text: the readable red in both themes (the dark --accent is 2.95:1 on the tint) */
 .sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sessions__item { width: 100%; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; padding: 4px 8px; min-height: 36px; font-size: 12px; text-align: left; }
 @media (min-width: 900px) {
@@ -107,6 +115,11 @@
 .qc__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .evsum { display: grid; gap: 10px; }
 .evwhy .kicker { margin-top: 0; }
+/* the verdict and the diagram come first: the reasoning and the hop sources wait one click away */
+.evmore { margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.evmore > summary { font-size: 13px; }
+.evmore[open] > summary { margin-bottom: 8px; }
+.evstale { margin: 0; padding: 8px 12px; border: 1px solid var(--status-warn); border-radius: 8px; background: var(--surface-2); font-size: 14px; }
 .evwhy--chips .steps { display: flex; flex-wrap: wrap; gap: 4px 12px; } /* one row of chips per hop, so the long list does not push the views off the screen */
 .evsum__carry { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
 @media (max-width: 900px) { .evsum__carry { grid-template-columns: 1fr; } }

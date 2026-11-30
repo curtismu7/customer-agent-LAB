@@ -155,6 +155,62 @@ describe("What to type and the Scripted brain", () => {
     expect(screen.getAllByTestId("turn-said")[1].textContent).toMatch(/^<img src=x/);
   });
 
+  test("a prompt that matches nothing says the evidence on screen is from the earlier run, and drops that run's verdict; the next real run clears the note", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await screen.findByTestId("turn-answer");
+    await waitFor(() => expect(screen.getByTestId("evidence-more")).toBeTruthy());
+    expect(screen.queryByTestId("evidence-stale")).toBeNull();
+    await u.type(screen.getByTestId("composer-input"), "what is the meaning of life{Enter}");
+    await screen.findByTestId("turn-nomatch");
+    expect(screen.getByTestId("evidence-stale").textContent).toMatch(/No run for your last prompt\. The evidence below is from UC1, run earlier\./);
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+  });
+
+  test("New chat leaves old evidence on screen beside an empty chat: it is labelled as earlier, and the old verdict is not shown", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await screen.findByTestId("turn-answer");
+    await waitFor(() => expect(screen.getByTestId("evidence-more")).toBeTruthy());
+    expect(screen.queryByTestId("evidence-stale")).toBeNull();
+    await u.click(screen.getByTestId("new-chat"));
+    await waitFor(() => expect(screen.getByTestId("evidence-stale").textContent).toMatch(/This chat has no run yet\. The evidence below is from UC1, run earlier\./));
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+  });
+
+  test("picking a use case from the list after a no-match prompt or New chat is the visitor's own choice: no stale note, and the verdict shows", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await screen.findByTestId("turn-answer");
+    await u.type(screen.getByTestId("composer-input"), "what is the meaning of life{Enter}");
+    await screen.findByTestId("turn-nomatch");
+    expect(screen.getByTestId("evidence-stale")).toBeTruthy();
+    await u.click(screen.getByTestId("uc-UC1"));
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+    expect(screen.getByTestId("verdict-banner")).toBeTruthy();
+    await u.click(screen.getByTestId("new-chat"));
+    await waitFor(() => expect(screen.getByTestId("evidence-stale")).toBeTruthy());
+    await u.click(screen.getByTestId("uc-UC1"));
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+    expect(screen.getByTestId("verdict-banner")).toBeTruthy();
+  });
+
+  test("the reasoning and the hop sources sit in one closed details under the verdict; they stay in the page for assistive tech and tests", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await pickPrompt(u, "UC1");
+    await screen.findByTestId("turn-answer");
+    const more = await screen.findByTestId("evidence-more");
+    expect(more.tagName).toBe("DETAILS");
+    expect(more.hasAttribute("open")).toBe(false);
+    expect(within(more).getByTestId("evidence-why")).toBeTruthy();
+  });
+
   test("hops not in this run: the chat shows no pill and no count; the evidence header says +M not in this run and the Why counts the hops that ran", async () => {
     const base = runBody().run.hops;
     const skips = ["step-up", "vault-key-inject"].map((kind, i) => ({ ...base[0], n: base.length + i + 1, kind, label: kind, verdict: "skip", traceparent: undefined, request: {}, response: {} }));
