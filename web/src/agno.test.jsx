@@ -182,6 +182,24 @@ describe("What to type and the Scripted brain", () => {
     expect(screen.queryByTestId("verdict-banner")).toBeNull();
   });
 
+  test("picking a use case from the list after a no-match prompt or New chat is the visitor's own choice: no stale note, and the verdict shows", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await screen.findByTestId("turn-answer");
+    await u.type(screen.getByTestId("composer-input"), "what is the meaning of life{Enter}");
+    await screen.findByTestId("turn-nomatch");
+    expect(screen.getByTestId("evidence-stale")).toBeTruthy();
+    await u.click(screen.getByTestId("uc-UC1"));
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+    expect(screen.getByTestId("verdict-banner")).toBeTruthy();
+    await u.click(screen.getByTestId("new-chat"));
+    await waitFor(() => expect(screen.getByTestId("evidence-stale")).toBeTruthy());
+    await u.click(screen.getByTestId("uc-UC1"));
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+    expect(screen.getByTestId("verdict-banner")).toBeTruthy();
+  });
+
   test("the reasoning and the hop sources sit in one closed details under the verdict; they stay in the page for assistive tech and tests", async () => {
     await boot();
     const u = userEvent.setup();
