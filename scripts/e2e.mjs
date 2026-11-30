@@ -22,6 +22,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shots = process.env.E2E_SHOTS || path.join(root, '.data', 'e2e-screenshots');
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let failures = 0; let checks = 0;
+// The Real-or-mock modal covers the page on a fresh session: every context but the first (which tests the modal) starts with it already dismissed for both modes.
+const predismiss = (ctx) => ctx.addInitScript(() => { try { sessionStorage.setItem('cal-mode-seen-mock', '1'); sessionStorage.setItem('cal-mode-seen-real', '1'); } catch { /* blocked */ } });
 const check = (ok, what) => { checks += 1; console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) failures += 1; };
 
 const port = Number(process.env.E2E_PORT) || 5690;
@@ -116,9 +118,14 @@ try {
 
       await page.goto(`${base}/`);
       await t('uc-UC1').waitFor();
-      // the banner says both modes until the story has loaded; wait for it to settle on the mode before reading it
-      await page.waitForFunction(() => document.querySelector('[data-testid="banner"]').textContent.startsWith('SIMULATED, MOCK mode'), null, { timeout: 60000 }).catch(() => {});
-      check((await t('banner').innerText()).startsWith('SIMULATED, MOCK mode'), `${tag}: the banner says SIMULATED, MOCK mode`);
+      // the modal covers a fresh session: MOCK with the Mock line, no banner; Got it closes it and a reload in the same session does not bring it back
+      await page.waitForFunction(() => document.querySelector('[data-testid="mode-modal"]')?.textContent.includes('mock engine produces every token'), null, { timeout: 60000 }).catch(() => {});
+      check((await t('mode-modal').getAttribute('data-mode')) === 'mock' && (await t('mode-modal').innerText()).includes('MOCK') && (await t('banner').count()) === 0, `${tag}: the page opens on the MOCK modal and has no banner`);
+      check(await page.evaluate(() => { const r = document.querySelector('[data-testid="mode-modal"]').getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2 && r.left >= 0 && r.right <= innerWidth; }), `${tag}: the modal is centred and fits the ${width}px viewport`);
+      await t('mode-modal-ok').click();
+      check((await t('mode-modal').count()) === 0, `${tag}: Got it closes the modal`);
+      await page.reload(); await t('uc-UC1').waitFor();
+      check((await t('mode-modal').count()) === 0 && (await t('banner').count()) === 0, `${tag}: a reload in the same session shows neither the modal nor a banner`);
       check((await t('mode').innerText()).includes('Mode: mock'), `${tag}: the header shows Mode: mock`);
       check(/^Workspace: w-[0-9a-f]{16}$/.test(await t('workspace').innerText()), `${tag}: the header shows the workspace id`);
       check((await page.getByRole('tab').allInnerTexts()).join('|') === 'Agent run|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
@@ -222,7 +229,7 @@ try {
       await t('theme-select').selectOption('auto');
       check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === null, `${tag}: the theme picker back on Auto clears data-theme`);
       await t('nav-agent').click(); await page.keyboard.press('p'); await t('presenter-say').waitFor();
-      check((await t('nav').count()) === 0 && (await t('banner').isVisible()), `${tag}: presenter mode hides the nav and keeps the banner`);
+      check((await t('nav').count()) === 0 && (await t('presenter-say').isVisible()) && (await t('mode-modal').count()) === 0, `${tag}: presenter mode hides the nav, shows the talk-track line and no banner`);
       check((await overflow()) <= 0, `${tag}: presenter mode does not scroll sideways (${await overflow()} px)`);
       check((await page.locator('main').boundingBox()).width > width * 0.8, `${tag}: presenter mode gives the content the full width`);
       await page.keyboard.press('Escape'); await t('nav').waitFor();
@@ -242,6 +249,7 @@ try {
     for (const scheme of ['light', 'dark']) {
       const tag = `agent-${width}-${scheme}`;
       const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
+      await predismiss(ctx);
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
@@ -374,6 +382,7 @@ try {
   {
     const tag = 'a2a-page';
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
+    await predismiss(ctx);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -423,6 +432,7 @@ try {
       const tag = `live-${name}-${scheme}`;
       fake.seen.length = 0; fake.state.behaviour = 'ok';
       const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
+      await predismiss(ctx);
       const page = await ctx.newPage();
       const external = []; const errors = [];
       page.on('request', (r) => { if (!r.url().startsWith(liveBase) && !/^(data|blob):/.test(r.url())) external.push(r.url()); });
@@ -432,11 +442,11 @@ try {
       const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       await page.goto(`${liveBase}/`);
       await t('uc-UC1').waitFor();
-      // Live is allowed here (the .env is set): the Real option is enabled; what a live run does is said by the banner and the mode chip.
+      // Live is allowed here (the .env is set): the Real option is enabled; what a live run does is said by the modal and the mode chip.
       await page.waitForFunction(() => document.querySelector('[data-testid="mode-real"]')?.disabled === false);
       await t('mode-select').selectOption('real'); await page.waitForFunction(() => document.querySelector('[data-testid="mode"]').textContent.includes('Mode: live'));
-      await page.waitForFunction(() => document.querySelector('[data-testid="banner"]').textContent.startsWith('REAL mode'));
-      check((await t('banner').getAttribute('data-state')) === 'live' && (await t('mode').innerText()).includes('identity provider only'), `${tag}: the banner and the chip say LIVE, identity provider only`);
+      await page.waitForFunction(() => document.querySelector('[data-testid="mode-modal"]') === null && document.querySelector('[data-testid="mode"]').textContent.includes('identity provider only'));
+      check((await t('mode').innerText()).includes('identity provider only') && (await t('banner').count()) === 0, `${tag}: the chip says LIVE, identity provider only, and there is no banner`);
       check((await t('mode-msg').innerText()).includes('two real calls'), `${tag}: selecting Live says what a run does`);
       await t('search').fill('UC7'); await page.locator('[data-testid="uc-UC7"]').click(); await t('search').fill('');
       check(await t('live-persona-note').isVisible() && (await t('persona').count()) === 0 && (await t('lab-inputs').count()) === 0, `${tag}: the persona and the lab inputs are hidden in live and the note says why`);
@@ -464,9 +474,9 @@ try {
       const seenBefore = fake.seen.length;
       await t('nav-agent').click(); await t('run').click();
       await page.waitForFunction(() => { const o = document.querySelector('[data-testid="outcome"]'); return o && !o.textContent.startsWith('LIVE_'); });
-      check((await t('banner').getAttribute('data-state')) === 'mock' && (await t('refusal').count()) === 0 && fake.seen.length === seenBefore, `${tag}: back in Mock without a restart, a mock run signs in with the mock persona and runs (outcome ${await t('outcome').innerText()}), no call to the fake`);
+      check((await t('banner').count()) === 0 && (await t('refusal').count()) === 0 && fake.seen.length === seenBefore, `${tag}: back in Mock without a restart, a mock run signs in with the mock persona and runs (outcome ${await t('outcome').innerText()}), no call to the fake`);
       await t('mode-select').selectOption('real'); await page.waitForFunction(() => document.querySelector('[data-testid="mode"]').textContent.includes('Mode: live'));
-      check((await t('banner').getAttribute('data-state')) === 'live', `${tag}: and Real again, same server, no restart`);
+      check((await t('mode').innerText()).includes('Mode: live'), `${tag}: and Real again, same server, no restart`);
       await t('mode-select').selectOption('mock'); await page.waitForFunction(() => document.querySelector('[data-testid="mode"]').textContent.includes('Mode: mock'));
       check(external.filter((u) => !u.startsWith(liveBase)).length === 0, `${tag}: the browser made no request to another origin (${external.length})`);
       check(errors.every((e) => /status of (403|409)/.test(e)), `${tag}: no unexpected console error (${errors.filter((e) => !/status of (403|409)/.test(e)).slice(0, 2).join(' | ')})`);
@@ -479,6 +489,7 @@ try {
     const tag = `full-${name}-${scheme}`;
     fullGw.seen.length = 0; fullP1.seen.length = 0; fullGw.state.behaviour = 'ok';
     const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
+    await predismiss(ctx);
     const page = await ctx.newPage();
     const external = []; const errors = []; const navs = [];
     page.on('request', (r) => { if (!r.url().startsWith(fullBase) && !/^(data|blob):/.test(r.url())) external.push(r.url()); });
@@ -489,7 +500,7 @@ try {
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await page.goto(`${fullBase}/`);
     await t('uc-UC1').waitFor();
-    // Real is available (the fake PingOne is configured): the Real option is enabled; what a full Real run does is said by the banner and the mode chip.
+    // Real is available (the fake PingOne is configured): the Real option is enabled; what a full Real run does is said by the modal and the mode chip.
     await page.waitForFunction(() => document.querySelector('[data-testid="mode-real"]')?.disabled === false);
     await t('mode-select').selectOption('real'); await page.waitForFunction(() => document.querySelector('[data-testid="mode"]').textContent.includes('real: sign-in, token exchange, Agent Gateway'));
     check(await t('sign-in').isVisible(), `${tag}: Real shows the Sign in button`);
@@ -563,6 +574,7 @@ try {
     for (const scheme of ['light', 'dark']) {
       const tag = `hosted-${name}-${scheme}`;
       const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
+      await predismiss(ctx);
       const page = await ctx.newPage();
       const external = []; const errors = []; let watch = false; const modeCalls = [];
       page.on('request', (r) => {
@@ -599,6 +611,7 @@ try {
   {
     const tag = 'live-reveal';
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    await predismiss(ctx);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

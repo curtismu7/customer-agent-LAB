@@ -25,6 +25,7 @@ import SignInDialog from "./components/SignInDialog";
 import TopMenu from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import HelpDialog from "./help-dialog/HelpDialog.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import { HELP_SECTIONS } from "./helpContent";
 import "./top-menu/top-menu.css";
 import "./layout.css";
@@ -40,8 +41,14 @@ export const BASE_NAV = [
 const EXTRA_PREFIX = "page-";
 // Full-page evidence views of the agent area (#sequence, #reel): the nav keeps Agent selected.
 export const FULL_PAGES = ["sequence", "reel"];
-// The banner is never blank and never claims one mode before it knows: until the story answers it says both, honestly.
-export const BANNER_UNKNOWN = "SIMULATED in MOCK mode, REAL only in REAL mode (loopback only). Mock: an engine produces every token, hop and decision offline. Real: a real sign-in, token exchange and Agent Gateway call to the owner's PingOne and SE, for the use cases SE serves; every hop says REAL or MOCK.";
+// The Real-or-mock modal's lines (it replaced the long simulation banner). It never claims a mode before the server has said which: until /api/mode
+// and /api/info (which says hosted and the Real level, so which line) have answered, or if they fail, the modal is not shown (mode null). Hosted is Mock only and has its own Mock line; Real has a line per level.
+export const MODE_LINES = {
+  mock: "Simulated: a mock engine produces every token, hop and decision offline, and the tokens are labelled MOCK. Thresholds, personas and event staging are lab-invented; no tenant, gateway or identity provider is touched.",
+  hosted: "Hosted and simulated: this is the hosted copy, mock only. No tenant, gateway, identity provider or model is reached, and Real is not available here; your runs are kept apart by a workspace id in this browser tab.",
+  realFull: "You sign in for real, and a run gets the agent's token and two token exchanges from your PingOne and calls the SE Agent Gateway, for the use cases the SE server serves. The rest run Mock and say why, every hop says REAL, MOCK or NOT RUN, and the HITL approval is always simulated.",
+  realIdp: "A run makes two real calls to your PingOne (discovery and a client-credentials token, shown masked): identity provider only. Everything after that is simulated.",
+};
 const PRESENTER_TALK = { agent: ["say-first", "tracks", "delegation", "live"], runs: ["honesty"], diagram: ["delegation", "obligations", "attacks"], talk: [], extra: ["obligations", "honesty"] };
 const THEME_KEY = "cal.theme";
 const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
@@ -380,7 +387,7 @@ export default function App() {
 
   // The hosted build (mock only) has its own banner, from the server: it says hosted and simulated whatever the mode chip shows.
   const hosted = info?.hosted === true && typeof info.hostedBanner === "string";
-  const banner = hosted ? info.hostedBanner : story && mode ? story.banner[mode] : BANNER_UNKNOWN;
+  const modeLines = { mock: hosted ? MODE_LINES.hosted : MODE_LINES.mock, real: realLevel === "full" ? MODE_LINES.realFull : MODE_LINES.realIdp };
   const extraKey = current.startsWith(EXTRA_PREFIX) ? current.slice(EXTRA_PREFIX.length) : null;
   const sayIds = PRESENTER_TALK[extraKey ? "extra" : current] || [];
   const verticalLabel = verticalInfo?.label || vertical;
@@ -435,7 +442,6 @@ export default function App() {
           {/* rule 19: the Real option in the shared TopMenu carries data-testid="mode-real" itself; no alias needed. */}
         </div>
       </header>
-      <p className="banner" role="note" data-state={hosted ? "hosted" : mode === "live" ? "live" : "mock"} data-testid="banner">{banner}</p>
       <div className="statusline">
         <span className="chip" data-testid="mode">Mode: {mode || (modeFailed ? "unknown" : "...")}{mode === "live" ? (realLevel === "full" ? " (real: sign-in, token exchange, Agent Gateway)" : " (real calls, identity provider only)") : mode === "mock" ? " (engine, offline)" : modeFailed ? " (server did not answer)" : ""}</span>
         <span className="chip" data-testid="workspace">Workspace: {workspaceId()}</span>
@@ -496,6 +502,7 @@ export default function App() {
       </main>
       <SignInDialog isOpen={signOpen} username={signin?.username} onClose={() => { setSignOpen(false); pendingRun.current = null; }} onSignedIn={afterSignIn} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={story?.talkTrack ?? []} />
+      <ModeModal mode={mode === null || info === null ? null : mode === "live" ? "real" : "mock"} lines={modeLines} storageKey="cal-mode" />
       <HelpDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} sections={HELP_SECTIONS} docsUrl="https://github.com/curtismu7/customer-agent-LAB#readme" />
     </div>
   );
