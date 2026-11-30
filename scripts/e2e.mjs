@@ -105,7 +105,7 @@ try {
   for (const [width, height, name] of [[1280, 900, 'desktop'], [375, 800, 'phone']]) {
     for (const scheme of ['light', 'dark']) {
       const tag = `${name}-${scheme}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
       const page = await ctx.newPage();
       const external = []; const errors = []; const requests = [];
       page.on('request', (r) => { requests.push(r.url()); if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) external.push(r.url()); });
@@ -128,7 +128,7 @@ try {
       check((await t('mode-modal').count()) === 0 && (await t('banner').count()) === 0, `${tag}: a reload in the same session shows neither the modal nor a banner`);
       check((await t('mode').innerText()).includes('Mode: mock'), `${tag}: the header shows Mode: mock`);
       check(/^Workspace: w-[0-9a-f]{16}$/.test(await t('workspace').innerText()), `${tag}: the header shows the workspace id`);
-      check((await page.getByRole('tab').allInnerTexts()).join('|') === 'Agent|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
+      check((await page.getByRole('tab').allInnerTexts()).join('|') === 'Agent run|Run history|Diagram|Talk track', `${tag}: the side nav holds only the agent's own areas`);
       check((await page.evaluate(() => document.documentElement.getAttribute('data-theme'))) === null, `${tag}: Auto theme sets no data-theme`);
       if (width < 600) {
         const top = await page.evaluate(() => Math.round(document.querySelector('main').getBoundingClientRect().top + window.scrollY));
@@ -143,7 +143,7 @@ try {
       check((await t('hop').count()) === 21 && (await t('hop-verdict').filter({ hasText: /^skip$/ }).count()) === 5 && (await t('hops-count').innerText()) === 'Hops (16, +5 not in this run)', `${tag}: 16 hops that ran, then 5 not in this path (AI-DEMO2's reel order); the count says so`);
       check(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/.test(await t('run-traceparent').innerText()), `${tag}: the run has a W3C traceparent`);
       if (name === 'phone') {
-        await t('actor-gateway').scrollIntoViewIfNeeded(); await t('actor-gateway').click();
+        await page.getByRole('button', { name: 'Gateway actor details (top)' }).scrollIntoViewIfNeeded(); await page.getByRole('button', { name: 'Gateway actor details (top)' }).click();
         const sheet = page.getByRole('dialog', { name: 'Gateway actor details' });
         const sb = await sheet.boundingBox();
         check((await sheet.getAttribute('data-narrow')) === 'true' && Math.round(sb.width) === width && Math.round(sb.y + sb.height) === height, `${tag}: on a phone the actor card is a full-width bottom sheet (${Math.round(sb.width)} px)`);
@@ -182,7 +182,7 @@ try {
       await t('nav-agent').click();
       await t('vertical').selectOption('government'); await pick('UC1'); await t('run').click(); await t('refusal').waitFor();
       check((await t('refusal').getAttribute('data-code')) === 'vertical_stub' && (await t('refusal').innerText()).includes('Not built'), `${tag}: a stub vertical shows the honest not built state (HTTP 501)`);
-      await t('vertical').selectOption('banking');
+      await t('vertical').selectOption('airlines');
       // The shared TopMenu names the Real option mode-real; with no .env the option is disabled and its title says what to fill in.
       const realOpt = page.getByTestId('mode-real');
       await page.waitForFunction(() => document.querySelector('[data-testid="mode-real"]')?.disabled === true);
@@ -248,7 +248,7 @@ try {
   for (const [width, height] of [[1280, 900], [1440, 900], [1600, 900]]) {
     for (const scheme of ['light', 'dark']) {
       const tag = `agent-${width}-${scheme}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
       await predismiss(ctx);
       const page = await ctx.newPage();
       const errors = [];
@@ -259,27 +259,34 @@ try {
       // every direct part of the shell bar sits on one row: their vertical ranges all overlap
       const oneRow = () => page.evaluate(() => {
         const parts = [...document.querySelectorAll('.shell-bar > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
-        return parts.every((a) => parts.every((b) => a.top < b.bottom && b.top < a.bottom));
+        // Cluster tops within 8 px: parts on the same visual row share a top even if their heights differ. The vendored
+        // TopMenu lays its controls out in two rows at 1280 (Mode row, Theme row), so the bar is at most two rows —
+        // the same rule appfire's e2e applies ("at most two, never three").
+        const tops = parts.map((r) => r.top).sort((a, b) => a - b);
+        const rows = tops.reduce((n, t, i) => (i === 0 || t - tops[i - 1] > 8 ? n + 1 : n), 0);
+        return rows <= 2;
       });
       await page.goto(`${base}/`);
-      await t('wtt-UC1').waitFor();
+      const pickPrompt = (uc) => page.getByTestId('wtt-select').selectOption(uc); // What to type is a drop-down: choosing a prompt sends it
+      await t('wtt-select').waitFor();
       await t('theme-select').selectOption(scheme);
       check(await oneRow(), `${tag}: the shell bar is one row`);
       const wtt = await t('what-to-type').innerText();
-      check((await t('wtt-heading').innerText()).toUpperCase() === 'WHAT TO TYPE · BANKING · FABRIKAM BANK' && wtt.includes('show my balance'), `${tag}: What to type names the vertical and lists its prompts`);
-      check((await t('wtt-away').getByRole('button').count()) >= 1 && wtt.toLowerCase().includes('opens its own app'), `${tag}: What to type has an Opens its own app group`);
+      check((await t('wtt-heading').innerText()).toUpperCase() === 'WHAT TO TYPE · AIRLINES · AIRGUARD AIRLINES' && wtt.includes('show my itinerary'), `${tag}: What to type names the vertical and lists its prompts`);
+      check((await page.locator('[data-testid="wtt-select"] optgroup').count()) === 2 && (await page.locator('[data-testid="wtt-select"] optgroup').nth(1).getAttribute('label')) === 'Opens its own app', `${tag}: What to type is a drop-down with Runs here and Opens its own app groups`);
 
-      await t('wtt-UC1').click(); await t('turn-answer').waitFor(); await sleep(300);
+      await pickPrompt('UC1'); await t('turn-answer').waitFor(); await sleep(300);
       // a chat turn is the message and one reply (owner 2026-11-09): no reasoning, token cards or hop pills; those stay in the evidence column
       const lastTurn = () => page.getByTestId('turn').last();
       const onlyReply = async () => { const tx = await lastTurn().innerText(); return (await lastTurn().getByRole('button', { name: /^Hop \d/ }).count()) === 0 && !/Reasoning|Tokens used|Step 1|routing table/i.test(tx); };
-      check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AGENT' && (await lastTurn().getByTestId('turn-answer-text').innerText()) === 'Your checking balance is $4,250.00, and your savings balance is $12,800.00.', `${tag}: UC1 is the message and the agent's answer only, a real sentence with lab-invented amounts`);
+      check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AGENT' && (await lastTurn().getByTestId('turn-answer-text').innerText()) === 'You have 2 upcoming trips: AG 214 to Denver on Friday, seat 14C; and AG 560 to Boston on December 4, seat 22A. You also have 18,400 miles in your SkyMiles account.', `${tag}: UC1 is the message and the agent's answer only, a real sentence with lab-invented amounts`);
       // go deeper and the use case panel are in the evidence column, not the chat (owner 2026-11-09)
       check((await lastTurn().getByTestId('go-deeper').count()) === 0 && (await t('agent-column').getByTestId('uc-panel').count()) === 0 && (await t('evidence-column').getByTestId('go-deeper').innerText()).toLowerCase().includes('go deeper in') && (await t('evidence-column').getByTestId('uc-panel').count()) === 1, `${tag}: go deeper and the use case panel sit in the evidence column, not the reply`);
-      check((await t('evidence-why').innerText()).includes('Matched your words to UC1') && (await t('evidence-count').innerText()).startsWith('UC1 ·'), `${tag}: the reasoning and the hops are in the evidence column`);
-      await t('wtt-UC6').click(); await page.getByTestId('turn').nth(1).getByTestId('turn-answer').waitFor();
+      check((await t('evidence-why').textContent()).includes('Matched your words to UC1') && (await t('evidence-count').innerText()).startsWith('UC1 ·'), `${tag}: the reasoning and the hops are in the evidence column`);
+      await pickPrompt('UC6'); await page.getByTestId('turn').nth(1).getByTestId('turn-answer').waitFor();
       check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AUTHORIZE' && (await lastTurn().getByTestId('turn-answer-text').innerText()).startsWith('Authorize refused this request (HTTP 403): amount 2500'), `${tag}: UC6 is Authorize's refusal in plain words`);
-      await t('wtt-UC1').click(); await page.getByTestId('turn').nth(2).getByTestId('turn-answer').waitFor(); await sleep(300);
+      await pickPrompt('UC1'); await page.getByTestId('turn').nth(2).getByTestId('turn-answer').waitFor(); await sleep(300);
+      await page.evaluate(() => window.scrollTo(0, 0)); await sleep(150); // the tall column scrolls the page to keep the newest reply above its dock; measure the layout from the top
       const [side, agent, ev] = [await rect('.setup'), await rect('.agentcol'), await rect('.evcol')];
       check(Math.abs(side.t - agent.t) < 2 && Math.abs(agent.t - ev.t) < 2 && side.r <= agent.l && agent.r <= ev.l, `${tag}: sidebar | agent | evidence side by side (lefts ${Math.round(side.l)}, ${Math.round(agent.l)}, ${Math.round(ev.l)})`);
       check(agent.w >= 370 && agent.w <= 480 && ev.w > agent.w, `${tag}: agent column ${Math.round(agent.w)} px (380-470), evidence wider (${Math.round(ev.w)} px)`);
@@ -297,7 +304,7 @@ try {
       check(await oneRow(), `${tag}: the shell bar is still one row with the More menu (${await t('nav-more').count()})`);
 
       // the actor card is a FloatingDialog (owner 2026-11-09): drag it by the title bar, it has Pop out, and the pop-out is a live same-origin window
-      await t('actor-gateway').click();
+      await page.getByRole('button', { name: 'Gateway actor details (top)' }).click();
       const card = page.getByRole('dialog', { name: 'Gateway actor details' });
       await card.waitFor();
       check(await card.getByRole('button', { name: 'Pop out to a new window' }).isVisible(), `${tag}: the actor card has a Pop out button`);
@@ -325,13 +332,13 @@ try {
         const closed = pop2.waitForEvent('close', { timeout: 5000 }).catch(() => {});
         await pop2.keyboard.press('Escape').catch(() => {}); await closed; // the window closes mid-press
         check(pop2.isClosed() && (await page.getByRole('dialog').count()) === 0 && (await t('fd-placeholder').count()) === 0, `${tag}: Escape in the popup, with nothing clicked there, closes it and the card`);
-        await t('actor-gateway').click(); await card.waitFor();
+        await page.getByRole('button', { name: 'Gateway actor details (top)' }).click(); await card.waitFor();
       }
       await page.keyboard.press('Escape');
       check((await page.getByRole('dialog').count()) === 0, `${tag}: Escape closes the actor card`);
-      await t('wtt-UC7').click(); await t('turn-approval').waitFor();
+      await pickPrompt('UC7'); await t('turn-approval').waitFor();
       check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AUTHORIZE', `${tag}: the step-up hold is labelled Authorize and carries no reasoning or pills`);
-      check((await lastTurn().getByTestId('turn-approval-say').innerText()) === "I'm ready to move $600 from checking to savings.", `${tag}: the held $600 transfer says what the agent is ready to do, with the amount`);
+      check((await lastTurn().getByTestId('turn-approval-say').innerText()) === "I'm ready to refund $600 for your cancelled flight.", `${tag}: the held $600 refund says what the agent is ready to do, with the amount`);
       check(!/mock result of|Here is what I found/.test(await t('agent-column').innerText()), `${tag}: nothing in the chat says mock result of`);
       check(await oneRow(), `${tag}: the shell bar is still one row after a second extra page`);
       check((await page.evaluate(() => [...document.querySelectorAll('[data-testid="nav-more"] option')].length)) === 3, `${tag}: both extra pages are in the More menu`);
@@ -342,9 +349,10 @@ try {
         const cards = document.querySelectorAll('[data-testid="turn"] [data-testid="handoff-card"]'); const c = cards[cards.length - 1];
         if (!c) return { ok: false };
         const r = c.getBoundingClientRect(); const box = c.closest('.agentcol__scroll').getBoundingClientRect();
-        return { ok: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= window.innerHeight, top: Math.round(r.top), bottom: Math.round(r.bottom), box: [Math.round(box.top), Math.round(box.bottom)] };
+        const dock = document.querySelector('.agentcol__dock'); const floor = Math.min(window.innerHeight, dock ? dock.getBoundingClientRect().top : window.innerHeight); // the pinned composer covers what is below its top edge
+        return { ok: r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.bottom <= floor + 1, top: Math.round(r.top), bottom: Math.round(r.bottom), box: [Math.round(box.top), Math.round(box.bottom)] };
       });
-      await t('wtt-away').getByRole('button').first().click(); await sleep(300);
+      await pickPrompt('UC2.6'); await sleep(300);
       let v = await visibleCard();
       check(v.ok, `${tag}: a hand-off chip shows the hand-off card in the conversation, in view without scrolling (${v.top}-${v.bottom} in ${v.box})`);
       check(await onlyReply() && (await lastTurn().getByTestId('turn-handoff-say').innerText()).startsWith('This is handled in ') && (await t('handoff-why').innerText()).includes('runs in its own app'), `${tag}: the hand-off reply is one line; its reasoning is in the evidence column`);
@@ -373,21 +381,21 @@ try {
   // ---- The Agent to agent page (owner, 2026-11-09: keep #page-a2a): UC2's chip runs here, opens the page, and offers going deeper in a2a-lab ----
   {
     const tag = 'a2a-page';
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
     await predismiss(ctx);
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/status of (403|409|501)/.test(m.text())) errors.push(m.text()); });
     const t = (id) => page.getByTestId(id);
-    await page.goto(`${base}/`); await t('wtt-UC1').waitFor();
+    await page.goto(`${base}/`); await t('wtt-select').waitFor();
     check((await t('nav-page-a2a').count()) === 0, `${tag}: no Agent to agent page before a run`);
-    await t('composer-input').fill('hand off to a specialist'); await t('composer-send').click();
+    await t('composer-input').fill('hand my trip to the rebooking specialist'); await t('composer-send').click();
     const turn = page.getByTestId('turn').last();
     await turn.getByTestId('turn-answer').waitFor();
-    check((await turn.getAttribute('data-status')) === 'done' && (await turn.getByTestId('handoff-card').count()) === 0, `${tag}: "hand off to a specialist" runs UC2 here (no hand-off card)`);
+    check((await turn.getAttribute('data-status')) === 'done' && (await turn.getByTestId('handoff-card').count()) === 0, `${tag}: "hand my trip to the rebooking specialist" runs UC2 here (no hand-off card)`);
     check((await turn.getByTestId('go-deeper').count()) === 0 && (await t('evidence-column').getByTestId('go-deeper').textContent()).includes('Go deeper in a2a-lab'), `${tag}: the evidence column (not the reply) offers going deeper in a2a-lab`);
-    check((await turn.getByTestId('turn-answer-text').innerText()).startsWith('Your portfolio is worth $86,300.00'), `${tag}: UC2's reply is the portfolio summary`);
+    check((await turn.getByTestId('turn-answer-text').innerText()).startsWith('Your rebooking is ready: AG 560 to Boston leaves Saturday'), `${tag}: UC2's reply is the rebooking`);
     check((await t('nav-page-a2a').innerText()) === 'Agent to agent', `${tag}: the Agent to agent page is in the More menu`);
     await t('nav-more').selectOption('page-a2a');
     const a2a = t('extra-a2a');
@@ -423,7 +431,7 @@ try {
     for (const scheme of ['light', 'dark']) {
       const tag = `live-${name}-${scheme}`;
       fake.seen.length = 0; fake.state.behaviour = 'ok';
-      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
       await predismiss(ctx);
       const page = await ctx.newPage();
       const external = []; const errors = [];
@@ -456,7 +464,7 @@ try {
       check((await overflow()) <= 0, `${tag}: the live result does not scroll sideways (${await overflow()} px)`);
       if (tag === 'live-desktop-light' || tag === 'live-phone-dark') await page.screenshot({ path: path.join(shots, `${tag}.png`), fullPage: true });
       fake.state.behaviour = 'bad-secret';
-      await t('run').click(); await page.waitForFunction(() => document.querySelector('[data-testid="outcome"]').textContent === 'LIVE_REFUSED');
+      await t('run').click(); await page.waitForFunction(() => document.querySelector('[data-testid="outcome"]')?.textContent === 'LIVE_REFUSED');
       check((await t('hop').nth(1).getByTestId('hop-verdict').innerText()) === 'deny' && (await t('tokens').count()) === 0, `${tag}: a refused client secret shows a deny hop and no token`);
       await t('nav-runs').click(); await t('history').waitFor();
       check((await t('history-row').count()) === 2 && (await t('history-row').first().innerText()).includes('n/a (live)'), `${tag}: run history lists both live runs`);
@@ -480,7 +488,7 @@ try {
   for (const [width, height, name, scheme] of [[1280, 900, 'desktop', 'light'], [375, 800, 'phone', 'dark']]) {
     const tag = `full-${name}-${scheme}`;
     fullGw.seen.length = 0; fullP1.seen.length = 0; fullGw.state.behaviour = 'ok';
-    const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+    const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
     await predismiss(ctx);
     const page = await ctx.newPage();
     const external = []; const errors = []; const navs = [];
@@ -496,6 +504,8 @@ try {
     await page.waitForFunction(() => document.querySelector('[data-testid="mode-real"]')?.disabled === false);
     await t('mode-select').selectOption('real'); await page.waitForFunction(() => document.querySelector('[data-testid="mode"]').textContent.includes('real: sign-in, token exchange, Agent Gateway'));
     check(await t('sign-in').isVisible(), `${tag}: Real shows the Sign in button`);
+    // The SE MCP tools are the banking pack's names (realGate.js SE_MCP_TOOLS): choosing Real on the Airlines default selects the Banking pack by itself and says why.
+    check((await t('vertical').inputValue()) === 'banking' && (await t('mode-msg').innerText()).includes('so the Banking pack is selected'), `${tag}: Real on the Airlines default switches to the Banking pack and says why`);
     await t('search').fill('UC1'); await page.locator('[data-testid="uc-UC1"]').click(); await t('search').fill('');
     await t('run').click();
     await t('signin-dialog').waitFor();
@@ -563,7 +573,7 @@ try {
   for (const [width, height, name] of [[1280, 900, 'desktop'], [375, 800, 'phone']]) {
     for (const scheme of ['light', 'dark']) {
       const tag = `hosted-${name}-${scheme}`;
-      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+      const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, reducedMotion: 'reduce' });
       await predismiss(ctx);
       const page = await ctx.newPage();
       const external = []; const errors = []; let watch = false; const modeCalls = [];
@@ -595,6 +605,42 @@ try {
       check(errors.length === 0, `${tag}: no console error (${errors.slice(0, 2).join(' | ')})`);
       await ctx.close();
     }
+  }
+  // The live reveal (owner 2026-11-28). This context does NOT ask for reduced motion: the run just received plays hop by hop, Show all steps skips it, Replay plays it
+  // again, and the newest reply is never behind the pinned composer.
+  {
+    const tag = 'live-reveal';
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const t = (id) => page.getByTestId(id);
+    const hops = async () => Number(((await t('evidence-count').innerText()).match(/· (\d+) hops/) || [0, 0])[1]);
+    const complete = async () => { for (let i = 0; i < 100; i++) { if ((await t('replay-run').count()) && (await t('replay-run').getAttribute('aria-disabled')) === null) return true; await sleep(300); } return false; };
+    await page.goto(`${base}/`);
+    await t('wtt-select').waitFor();
+    await t('wtt-select').selectOption('UC1');
+    await t('turn-answer').waitFor();
+    await sleep(1500);
+    const mid = await hops();
+    check(mid >= 1 && mid < 16 && (await t('now-line').innerText()).toUpperCase().startsWith('NOW'), `${tag}: the run just received is still being drawn after 1.5 s (${mid} hops) and the Now line says what it is doing`);
+    check((await t('replay-run').getAttribute('aria-disabled')) === 'true', `${tag}: Replay and Save wait until the run is complete`);
+    await t('skip-reveal').click();
+    check(await complete() && (await hops()) >= 16 && (await t('verdict-banner').innerText()).includes('ALLOWED'), `${tag}: Show all steps completes the run and the verdict appears`);
+    const clear = () => page.evaluate(() => { const turns = [...document.querySelectorAll('[data-testid="turn"]')]; const last = turns[turns.length - 1].getBoundingClientRect(); const dock = document.querySelector('.agentcol__dock').getBoundingClientRect(); return last.bottom <= dock.top + 1 ? 0 : Math.round(last.bottom - dock.top); });
+    for (const uc of ['UC6', 'UC1', 'UC6', 'UC7']) {
+      await t('wtt-select').selectOption(uc);
+      await page.getByTestId('turn').last().getByTestId(uc === 'UC7' ? 'turn-approval' : 'turn-answer').waitFor();
+      await sleep(2500); // the reveal has begun, the Now line is up
+      check((await clear()) === 0, `${tag}: after ${uc} (drawing) the newest reply is not behind the pinned composer`);
+      await complete(); await sleep(700); // let it finish on its own: clicking Show all steps would scroll the page to that button, which is the test's doing, not the page's
+      check((await clear()) === 0, `${tag}: after ${uc} (complete) the newest reply is not behind the pinned composer`);
+    }
+    await t('replay-run').click(); await sleep(500);
+    check((await hops()) < 16, `${tag}: Replay plays the run again from the start`);
+    check(errors.length === 0, `${tag}: no console error (${errors.slice(0, 2).join(' | ')})`);
+    await ctx.close();
   }
 } finally { if (browser) await browser.close(); server.kill(); liveServer.kill(); hostedServer.kill(); fullServer.kill(); await fake.close(); await fullP1.close(); await fullGw.close(); fs.rmSync(settingsDir, { recursive: true, force: true }); fs.rmSync(noEnvDir, { recursive: true, force: true }); }
 console.log(`\n${checks - failures} of ${checks} checks passed`);

@@ -93,7 +93,7 @@ test('GET /api/prompts gives the vertical prompts with title, outcome and route;
     assert.equal(r.status, 200); assert.equal(j.pack, 'full'); assert.equal(j.prompts.length, PROMPTS.verticals.healthcare.length);
     assert.deepEqual(j.prompts[0], promptsFor('healthcare')[0]);
     assert.deepEqual(Object.keys(j.prompts[0]).sort(), ['expectedOutcome', 'route', 'text', 'title', 'track', 'uc']);
-    assert.equal((await (await get(url, '/api/prompts')).json()).vertical, 'banking');
+    assert.equal((await (await get(url, '/api/prompts')).json()).vertical, 'airlines');
     const stub = Object.keys(STUB_VERTICALS)[0];
     const s = await (await get(url, `/api/prompts?vertical=${stub}`)).json();
     assert.equal(s.pack, 'stub'); assert.deepEqual(s.prompts, []);

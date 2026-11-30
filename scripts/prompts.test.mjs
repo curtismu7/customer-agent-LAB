@@ -11,6 +11,13 @@ import { runUseCase } from '../server/src/flow.js';
 import { loadCast } from '../server/src/cast.js';
 
 const EXPECT = {
+  airlines: {
+    'show my itinerary': 'UC1', 'what is the status of my flight to Denver': 'UC33', 'refund $600 for my cancelled flight': 'UC7', 'refund $300 for my cancelled flight': 'UC8',
+    'refund $2500 for my cancelled flight': 'UC6', 'check my member profile for group entitlement': 'UC9',
+    'check my member profile for tier access': 'UC21', 'Check for unusual patterns in my recent bookings': 'UC34',
+    'Explain why my last blocked refund was denied and walk me through the token chain': 'UC35', 'What airports are near me?': 'UC24',
+    'hand my trip to the rebooking specialist': 'UC2', 'simulate a travel agent identity mismatch': 'UC2.6', 'Can you waive the change fee on my flight?': 'UC28',
+  },
   banking: {
     'show my balance': 'UC1', 'show my mortgage': 'UC33', 'transfer $600 from checking to savings': 'UC7', 'transfer $300 from checking to savings': 'UC8',
     'transfer $2500 from checking to savings': 'UC6', 'check my sensitive account details for group entitlement': 'UC9',
@@ -60,7 +67,7 @@ test('every prompt text, through the chat matcher, selects exactly its declared 
     assert.ok(away.length >= 1, `${vertical} has an Opens its own app prompt`);
     for (const p of away) assert.equal(routeOf(p.uc).route, 'Hand off', `${vertical} ${p.uc}`);
   }
-  assert.equal(n, 39);
+  assert.equal(n, 52);
 });
 
 test('mutation: swapping two prompts\' use cases is caught', () => {

@@ -18,7 +18,7 @@ export const HELP_SECTIONS = [
   {
     heading: "How to use the page",
     body: [
-      "Side nav: Agent, Run history, Diagram, Talk track. A use case that opens an extra page (consent and step-up, human approval, agent to agent, group policy, on behalf of, learning page) adds it under More (...) when a run of it succeeds; Reset removes every extra page.",
+      "Top nav: Agent run, Run history, Diagram, Talk track. A use case that opens an extra page (consent and step-up, human approval, agent to agent, group policy, on behalf of, learning page) adds it under More (...) when a run of it succeeds; Reset removes every extra page.",
       "On Agent: pick a vertical pack in the setup sidebar, search or pick from the use-case list, choose a persona, and Run — or type in the chat and let the brain pick. The run shows the outcome word, the ordered hops (raw request, raw response, its own traceparent), and tokens raw and decoded. The evidence tabs open full page as #reel and #sequence.",
       "Top menu: Mock | Live toggle, Reset, Presenter (P), theme, Help, and Quick Config (opens the config panel). P toggles presenter mode, Esc leaves it."
     ]

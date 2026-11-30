@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { forgetWorkspace, workspaceId } from "./workspace";
@@ -21,8 +21,8 @@ const ROUTES = { UC1: { route: "Here + go deeper", app: "delegation-lab", basis:
 const A2A_UC = { id: "UC2", track: "foundations", title: "A2A delegation", buyerStory: "b", pingOneSolution: "s", trigger: { type: "chip", text: "hand off to a specialist" }, expectedOutcome: "PERMIT", evidence: { tokenChain: [], activity: [] }, maturity: "works", productRoles: {}, primaryTool: null, needs: [], flag: null, opens: "a2a", linkOut: null, tool: null, live: { status: "idp-only", message: "m" }, guided: false, labInputs: {}, route: HANDOFF_DATA.routes.UC2 };
 const HANDOFF_UC = { id: "UC2.6", track: "foundations", title: "A2A generalist mismatch", buyerStory: "b", pingOneSolution: "s", trigger: { type: "chip", text: "simulate an agent identity mismatch" }, expectedOutcome: "PERMIT", evidence: { tokenChain: [], activity: [] }, maturity: "works", productRoles: {}, primaryTool: null, needs: [], flag: null, opens: "none", linkOut: null, tool: null, live: { status: "idp-only", message: "m" }, guided: false, labInputs: {}, route: { route: "Hand off", app: "a2a-lab", basis: "named in lab entry" } };
 const PROMPTS = [
-  { uc: "UC1", text: "show my balance", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here + go deeper" },
-  { uc: "UC7", text: "transfer $600 from checking to savings", title: "Transfer needs step-up", track: "controls", expectedOutcome: "STEP_UP", route: "Here + go deeper" },
+  { uc: "UC1", text: "show my itinerary", title: "Delegated access (consent only)", track: "foundations", expectedOutcome: "PERMIT", route: "Here + go deeper" },
+  { uc: "UC7", text: "refund $600 for my cancelled flight", title: "Transfer needs step-up", track: "controls", expectedOutcome: "STEP_UP", route: "Here + go deeper" },
   { uc: "UC5", text: "use the wrong scope", title: "Wrong or insufficient scope", track: "attacks", expectedOutcome: "DENY_403", route: "Here" },
   { uc: "UC2", text: "hand off to a specialist", title: "A2A delegation", track: "foundations", expectedOutcome: "PERMIT", route: HANDOFF_DATA.routes.UC2.route },
   { uc: "UC2.6", text: "simulate an agent identity mismatch", title: "A2A generalist mismatch", track: "foundations", expectedOutcome: "PERMIT", route: "Hand off" },
@@ -33,15 +33,15 @@ const routed = (vertical) => {
   const f = c.tracks.find((t) => t.track === "foundations"); f.usecases = [...f.usecases, A2A_UC, HANDOFF_UC]; f.count += 2; c.total += 2;
   return c;
 };
-const STORY_CAST = { castAgent: "concierge-agent", castBrand: "Fabrikam Bank", castUser: "alex.morgan", castUser2: "sam.rivera", castHost: "fabrikam" };
+const STORY_CAST = { castAgent: "passenger-chat-agent", castBrand: "AirGuard Airlines", castUser: "emma.hartley", castUser2: "noah.reyes", castHost: "airguard" };
 function api(state = {}) {
   const inner = mockApi(state);
   const fn = (url, opts = {}) => {
     const path = String(url).split("?")[0];
     const q = new URLSearchParams(String(url).split("?")[1] || "");
     const json = (status, body) => Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) });
-    if (path === "/api/usecases") { inner(url, opts); const c = routed(q.get("vertical") || "banking"); if (state.extraUc) { c.tracks[0].usecases.push(...state.extraUc); c.total += state.extraUc.length; } return json(200, c); }
-    if (path === "/api/prompts") { inner(url, opts); const v = q.get("vertical") || "banking"; return json(200, { vertical: v, pack: v === "government" ? "stub" : "full", prompts: v === "government" ? [] : state.prompts || PROMPTS }); }
+    if (path === "/api/usecases") { inner(url, opts); const c = routed(q.get("vertical") || "airlines"); if (state.extraUc) { c.tracks[0].usecases.push(...state.extraUc); c.total += state.extraUc.length; } return json(200, c); }
+    if (path === "/api/prompts") { inner(url, opts); const v = q.get("vertical") || "airlines"; return json(200, { vertical: v, pack: v === "government" ? "stub" : "full", prompts: v === "government" ? [] : state.prompts || PROMPTS }); }
     if (path === "/api/story") return inner(url, opts).then(async (r) => (r.ok ? json(200, { ...(await r.json()), cast: STORY_CAST }) : r));
     if (path === "/api/brain") { inner(url, opts); return json(200, { schema: "customer-agent-brain/1", configured: false, available: false, label: null, reason: "off", message: "No local model is configured for this lab (CAL_BRAIN_URL is not set).", ...(state.brain || {}) }); }
     if (path === "/api/brain/pick") { inner(url, opts); return json(200, state.pick ? state.pick(JSON.parse(opts.body)) : { ok: false, reason: "off", message: "No local model is configured for this lab (CAL_BRAIN_URL is not set)." }); }
@@ -55,8 +55,8 @@ const boot = async (state) => {
   A = api(state); vi.stubGlobal("fetch", A);
   const view = render(<App />);
   await screen.findByTestId("uc-UC1");
-  await screen.findByTestId("wtt-UC1");
-  await waitFor(() => expect(screen.getByTestId("agent-column").textContent).toMatch(/concierge-agent/));
+  await screen.findByTestId("wtt-select");
+  await waitFor(() => expect(screen.getByTestId("agent-column").textContent).toMatch(/passenger-chat-agent/));
   return view;
 };
 const posts = (id) => A.calls.filter((c) => c.method === "POST" && c.path === `/api/run/${id}`);
@@ -64,7 +64,7 @@ const posts = (id) => A.calls.filter((c) => c.method === "POST" && c.path === `/
 const onlyReply = (turn) => {
   for (const id of ["turn-reasoning", "turn-tokens", "turn-pills", "turn-not-run"]) expect(within(turn).queryByTestId(id), id).toBeNull();
   expect(within(turn).queryAllByRole("button", { name: /^Hop \d/ })).toHaveLength(0);
-  expect(turn.textContent).not.toMatch(/Reasoning|Tokens used|Step 1|routing table|sub alex\.morgan/);
+  expect(turn.textContent).not.toMatch(/Reasoning|Tokens used|Step 1|routing table|sub emma\.hartley/);
   expect([...turn.children].map((c) => c.className)).toEqual(["turn__you", "turn__agent"]);
   expect(within(turn).getAllByTestId("turn-said")).toHaveLength(1);
   expect(within(turn).getAllByTestId("turn-reply")).toHaveLength(1);
@@ -87,9 +87,9 @@ describe("Agno layout: setup sidebar, agent column, evidence column", () => {
     await boot();
     const side = screen.getByTestId("setup");
     expect(within(side).getByTestId("new-chat")).toBeTruthy();
-    expect(within(side).getByTestId("gateway-status").textContent).toMatch(/gateway\.fabrikam\.example/);
+    expect(within(side).getByTestId("gateway-status").textContent).toMatch(/gateway\.airguard\.example/);
     expect(within(side).getByTestId("mode-one").getAttribute("aria-pressed")).toBe("true");
-    expect(within(side).getByTestId("agent-select").value).toBe("concierge-agent");
+    expect(within(side).getByTestId("agent-select").value).toBe("passenger-chat-agent");
     const brain = within(side).getByTestId("brain-select");
     expect(brain.value).toBe("scripted");
     expect(within(brain).getByText("llama.cpp · not configured").disabled).toBe(true);
@@ -109,22 +109,26 @@ describe("Agno layout: setup sidebar, agent column, evidence column", () => {
   });
 });
 
+// What to type is a drop-down (owner amendment 2): choosing an option sends it, as a chip click did.
+const pickPrompt = (user, uc) => user.selectOptions(screen.getByTestId("wtt-select"), uc);
+
 describe("What to type and the Scripted brain", () => {
   test("first open shows starter cards and the What to type chips for the vertical; a chip runs its use case and the reply is built from the run", async () => {
     await boot();
     expect(screen.getByTestId("starters")).toBeTruthy();
-    expect(screen.getByTestId("wtt-heading").textContent).toBe("What to type · Banking · Fabrikam Bank");
-    expect(within(screen.getByTestId("wtt-away")).getAllByRole("button").map((b) => b.textContent)).toEqual(["simulate an agent identity mismatch"]);
-    expect(within(screen.getByTestId("what-to-type")).getByText("Opens its own app")).toBeTruthy();
+    expect(screen.getByTestId("wtt-heading").textContent).toBe("What to type · Airlines · AirGuard Airlines");
+    const groups = [...screen.getByTestId("wtt-select").querySelectorAll("optgroup")];
+    expect(groups.map((g) => g.label)).toEqual(["Runs here", "Opens its own app"]);
+    expect([...groups[1].querySelectorAll("option")].map((o) => o.textContent)).toEqual(["simulate an agent identity mismatch"]);
     expect(screen.queryByTestId("starter-UC2.6")).toBeNull(); // starter cards are prompts that run here
-    expect(screen.getAllByTestId(/^wtt-UC/).map((b) => b.textContent)).toEqual(PROMPTS.map((p) => p.text));
+    expect(PROMPTS.map((p) => screen.getByTestId("wtt-select").querySelector(`option[value="${p.uc}"]`)?.textContent)).toEqual(PROMPTS.map((p) => p.text));
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     const turn = await screen.findByTestId("turn");
     await within(turn).findByTestId("turn-answer");
     expect(posts("UC1")).toHaveLength(1);
-    expect(posts("UC1")[0].body).toEqual({ vertical: "banking", persona: "standard", said: "show my balance", brain: "scripted" });
-    expect(within(turn).getByTestId("turn-said").textContent).toBe("show my balance");
+    expect(posts("UC1")[0].body).toEqual({ vertical: "airlines", persona: "standard", said: "show my itinerary", brain: "scripted" });
+    expect(within(turn).getByTestId("turn-said").textContent).toBe("show my itinerary");
     onlyReply(turn);
     expect(within(turn).getByTestId("turn-who").textContent).toBe("Agent");
     expect(within(turn).getByTestId("turn-outcome").textContent).toBe("PERMIT");
@@ -141,7 +145,7 @@ describe("What to type and the Scripted brain", () => {
   test("typing a prompt (any case, extra spaces) runs its use case; words that match nothing say so and run nothing; typed text stays inert", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.type(screen.getByTestId("composer-input"), "  TRANSFER $600 from checking   to savings{Enter}");
+    await u.type(screen.getByTestId("composer-input"), "  REFUND $600 for   my cancelled flight{Enter}");
     await screen.findByTestId("turn-answer");
     expect(posts("UC7")).toHaveLength(1);
     await u.type(screen.getByTestId("composer-input"), "<img src=x onerror=alert(1)> what is the meaning of life{Enter}");
@@ -151,12 +155,68 @@ describe("What to type and the Scripted brain", () => {
     expect(screen.getAllByTestId("turn-said")[1].textContent).toMatch(/^<img src=x/);
   });
 
+  test("a prompt that matches nothing says the evidence on screen is from the earlier run, and drops that run's verdict; the next real run clears the note", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await screen.findByTestId("turn-answer");
+    await waitFor(() => expect(screen.getByTestId("evidence-more")).toBeTruthy());
+    expect(screen.queryByTestId("evidence-stale")).toBeNull();
+    await u.type(screen.getByTestId("composer-input"), "what is the meaning of life{Enter}");
+    await screen.findByTestId("turn-nomatch");
+    expect(screen.getByTestId("evidence-stale").textContent).toMatch(/No run for your last prompt\. The evidence below is from UC1, run earlier\./);
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+  });
+
+  test("New chat leaves old evidence on screen beside an empty chat: it is labelled as earlier, and the old verdict is not shown", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await screen.findByTestId("turn-answer");
+    await waitFor(() => expect(screen.getByTestId("evidence-more")).toBeTruthy());
+    expect(screen.queryByTestId("evidence-stale")).toBeNull();
+    await u.click(screen.getByTestId("new-chat"));
+    await waitFor(() => expect(screen.getByTestId("evidence-stale").textContent).toMatch(/This chat has no run yet\. The evidence below is from UC1, run earlier\./));
+    expect(screen.queryByTestId("verdict-banner")).toBeNull();
+  });
+
+  test("picking a use case from the list after a no-match prompt or New chat is the visitor's own choice: no stale note, and the verdict shows", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
+    await screen.findByTestId("turn-answer");
+    await u.type(screen.getByTestId("composer-input"), "what is the meaning of life{Enter}");
+    await screen.findByTestId("turn-nomatch");
+    expect(screen.getByTestId("evidence-stale")).toBeTruthy();
+    await u.click(screen.getByTestId("uc-UC1"));
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+    expect(screen.getByTestId("verdict-banner")).toBeTruthy();
+    await u.click(screen.getByTestId("new-chat"));
+    await waitFor(() => expect(screen.getByTestId("evidence-stale")).toBeTruthy());
+    await u.click(screen.getByTestId("uc-UC1"));
+    await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
+    expect(screen.getByTestId("verdict-banner")).toBeTruthy();
+  });
+
+  test("the reasoning and the hop sources sit in one closed details under the verdict; they stay in the page for assistive tech and tests", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await pickPrompt(u, "UC1");
+    await screen.findByTestId("turn-answer");
+    const more = await screen.findByTestId("evidence-more");
+    expect(more.tagName).toBe("DETAILS");
+    expect(more.hasAttribute("open")).toBe(false);
+    expect(within(more).getByTestId("evidence-why")).toBeTruthy();
+  });
+
   test("hops not in this run: the chat shows no pill and no count; the evidence header says +M not in this run and the Why counts the hops that ran", async () => {
     const base = runBody().run.hops;
     const skips = ["step-up", "vault-key-inject"].map((kind, i) => ({ ...base[0], n: base.length + i + 1, kind, label: kind, verdict: "skip", traceparent: undefined, request: {}, response: {} }));
     await boot({ runAnswer: (id) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { hops: [...base, ...skips] })) }) });
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     const turn = await screen.findByTestId("turn");
     await within(turn).findByTestId("turn-answer");
     onlyReply(turn);
@@ -167,7 +227,7 @@ describe("What to type and the Scripted brain", () => {
   test("a step-up outcome is an approval card labelled Authorize that says the hold is simulated, and the header says Waiting for you", async () => {
     await boot({ runAnswer: (id) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { outcome: "STEP_UP", hops: [...runBody().run.hops.slice(0, 3), { ...runBody().run.hops[3], verdict: "obligation" }] })) }) });
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC7"));
+    await pickPrompt(u, "UC7");
     const card = await screen.findByTestId("turn-approval");
     expect(card.textContent).toMatch(/Step-up needed/);
     expect(card.textContent).toMatch(/simulated/);
@@ -187,13 +247,13 @@ describe("What to type and the Scripted brain", () => {
     fireEvent.change(screen.getByTestId("vertical"), { target: { value: "government" } });
     await screen.findByTestId("wtt-stub");
     expect(screen.getByTestId("wtt-stub").textContent).toMatch(/no demo pack yet/);
-    expect(screen.queryAllByTestId(/^wtt-UC/)).toHaveLength(0);
+    expect(screen.queryByTestId("wtt-select")).toBeNull();
   });
 
   test("See evidence on a turn brings the evidence column back to that run's sequence", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     await u.click(screen.getByTestId("evtab-tokens"));
     expect(screen.getByTestId("evtab-sequence").getAttribute("aria-pressed")).toBe("false");
@@ -205,7 +265,7 @@ describe("What to type and the Scripted brain", () => {
   test("New chat clears the conversation and brings the starter cards back; sessions list this workspace's runs", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     await waitFor(() => expect(screen.getAllByTestId("session-row")).toHaveLength(1));
     expect(screen.getByTestId("session-row").textContent).toMatch(/#1 UC1.*PERMIT/);
@@ -251,7 +311,7 @@ describe("hand-off and go deeper", () => {
     const card = within(turn).getByTestId("handoff-card");
     expect(card.textContent).not.toMatch(/named in lab entry|Carried|Never carried/);
     const summary = screen.getByTestId("handoff-summary");
-    expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`).join("")).toBe("from=customer-agentuc=UC2.6vertical=bankinguser=alex.morgan");
+    expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`).join("")).toBe("from=customer-agentuc=UC2.6vertical=airlinesuser=emma.hartley");
     expect(summary.textContent).toMatch(/Never carried/);
     expect(within(screen.getByTestId("uc-UC2.6")).getByTestId("route-tag").getAttribute("title")).toMatch(/routing table: named in lab entry/);
     expect(within(card).getByTestId("handoff-open-shelf").textContent).toMatch(/Start a2a-lab from the Shelf/);
@@ -267,7 +327,7 @@ describe("hand-off and go deeper", () => {
   test("the Opens its own app chip answers with the hand-off reply and card, runs nothing, and the status reads Ready to hand off", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.click(within(screen.getByTestId("wtt-away")).getByTestId("wtt-UC2.6"));
+    await pickPrompt(u, "UC2.6");
     const turn = screen.getByTestId("turn");
     expect(turn.getAttribute("data-status")).toBe("handoff");
     onlyReply(turn);
@@ -292,21 +352,21 @@ describe("hand-off and go deeper", () => {
     await u.click(screen.getByTestId("uc-UC2.6"));
     const open = screen.getByTestId("handoff-open");
     expect(open.textContent).toBe("Open a2a-lab");
-    expect(open.getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2.6&vertical=banking&user=alex.morgan");
+    expect(open.getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2.6&vertical=airlines&user=emma.hartley");
     // the evidence summary lists exactly what the link carries, in order
     const summary = screen.getByTestId("handoff-summary");
     expect([...summary.querySelectorAll("dt")].map((d) => `${d.textContent}=${d.nextElementSibling.textContent}`)).toEqual([...new URLSearchParams(open.getAttribute("data-href").split("?")[1])].map(([k, v]) => `${k}=${v}`));
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     // go deeper lives in the evidence column for that run, not in the reply (owner, 2026-11-09)
     expect(within(screen.getAllByTestId("turn")[1]).queryByTestId("go-deeper")).toBeNull();
-    expect(within(screen.getByTestId("evidence-column")).getByTestId("deeper-open").getAttribute("data-href")).toBe("../delegation-lab/?from=customer-agent&uc=UC1&vertical=banking&user=alex.morgan");
+    expect(within(screen.getByTestId("evidence-column")).getByTestId("deeper-open").getAttribute("data-href")).toBe("../delegation-lab/?from=customer-agent&uc=UC1&vertical=airlines&user=emma.hartley");
   });
 
   test("a Here + go deeper run names the deeper lab in the evidence column (not the reply); off the proxy it says to start it from the Shelf", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     expect(within(screen.getByTestId("turn")).queryByTestId("go-deeper")).toBeNull();
     expect(within(screen.getByTestId("agent-column")).queryByTestId("go-deeper")).toBeNull();
@@ -401,8 +461,8 @@ describe("the llama.cpp brain (Step 2)", () => {
     const u = userEvent.setup();
     await typeAndSend(u, "how much money do I have");
     await waitFor(() => expect(posts("UC1")).toHaveLength(1));
-    expect(picks()[0].body).toEqual({ vertical: "banking", text: "how much money do I have" });
-    expect(posts("UC1")[0].body).toEqual({ vertical: "banking", persona: "standard", said: "how much money do I have", brain: "llama" });
+    expect(picks()[0].body).toEqual({ vertical: "airlines", text: "how much money do I have" });
+    expect(posts("UC1")[0].body).toEqual({ vertical: "airlines", persona: "standard", said: "how much money do I have", brain: "llama" });
     await screen.findByTestId("turn-answer");
     onlyReply(screen.getByTestId("turn"));
     expect(screen.getByTestId("evidence-why").textContent).toMatch(/llama\.cpp picked UC1 Delegated access \(consent only\) from this vertical's list/);
@@ -412,7 +472,7 @@ describe("the llama.cpp brain (Step 2)", () => {
     useLlama("fallback");
     await boot({ brain: { ...UP, available: false, reason: "unreachable", message: "The local model did not answer. Is llama.cpp running?" }, pick: () => ({ ok: false, reason: "unreachable", message: "The local model did not answer. Is llama.cpp running?" }) });
     const u = userEvent.setup();
-    await typeAndSend(u, "show my balance");
+    await typeAndSend(u, "show my itinerary");
     await waitFor(() => expect(posts("UC1")).toHaveLength(1));
     expect(posts("UC1")[0].body.brain).toBe("scripted"); // the brain actually used after the fallback
     await screen.findByTestId("turn-answer");
@@ -425,7 +485,7 @@ describe("the llama.cpp brain (Step 2)", () => {
     useLlama("llm-only");
     await boot({ brain: UP, pick: () => ({ ok: false, reason: "timeout", message: "The local model took too long to answer." }) });
     const u = userEvent.setup();
-    await typeAndSend(u, "show my balance");
+    await typeAndSend(u, "show my itinerary");
     await screen.findByTestId("turn-nomatch");
     expect(screen.getByTestId("turn-brain-note").textContent).toBe("llama.cpp brain unavailable: The local model took too long to answer. Routing is LLM only, so nothing ran.");
     expect(A.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/run/"))).toHaveLength(0);
@@ -496,7 +556,7 @@ describe("Agent to agent page (owner, 2026-11-09: keep it)", () => {
     expect(within(turn).queryByTestId("go-deeper")).toBeNull();
     const ev = screen.getByTestId("evidence-column");
     expect(within(ev).getByTestId("go-deeper").textContent).toMatch(/Go deeper in a2a-lab/);
-    expect(within(ev).getByTestId("deeper-open").getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2&vertical=banking&user=alex.morgan");
+    expect(within(ev).getByTestId("deeper-open").getAttribute("data-href")).toBe("../a2a-lab/?from=customer-agent&uc=UC2&vertical=airlines&user=emma.hartley");
     expect(screen.getByTestId("nav-page-a2a").textContent).toBe("Agent to agent"); // the page's entry under More pages
     await u.selectOptions(screen.getByTestId("nav-more"), "page-a2a");
     expect(window.location.hash).toBe("#page-a2a");
@@ -532,7 +592,7 @@ describe("evidence views, Quick Config and the full-page diagrams", () => {
     await boot();
     const u = userEvent.setup();
     expect(screen.getAllByTestId(/^evtab-/).map((b) => b.textContent)).toEqual(["Sequence", "Movie reel", "Topology", "Tokens"]);
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     expect(screen.getByTestId("sequence-view")).toBeTruthy();
     await u.click(screen.getByTestId("evtab-tokens"));
@@ -637,9 +697,9 @@ describe("resume after a hand-off", () => {
   test("Back from a2a-lab restores the chat (words and outcomes, not the run), adds a note, selects the use case and cleans the address bar", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await within(await screen.findByTestId("turn")).findByTestId("turn-answer");
-    await u.click(within(screen.getByTestId("wtt-away")).getByTestId("wtt-UC2.6"));
+    await pickPrompt(u, "UC2.6");
     await waitFor(() => expect(screen.getAllByTestId("turn")).toHaveLength(2));
     const stored = window.sessionStorage.getItem(`cal.resume.${workspaceId()}`);
     expect(stored).not.toMatch(/eyJ|"hops"|"tokens"|"raw"/);
@@ -649,7 +709,7 @@ describe("resume after a hand-off", () => {
     await boot();
     const turns = screen.getAllByTestId("turn");
     expect(turns).toHaveLength(2);
-    expect(within(turns[0]).getByTestId("turn-said").textContent).toBe("show my balance");
+    expect(within(turns[0]).getByTestId("turn-said").textContent).toBe("show my itinerary");
     expect(within(turns[0]).getByTestId("turn-restored").textContent).toMatch(/From before you left: PERMIT\. The evidence is not kept: run it again to see it\./);
     expect(within(turns[0]).queryByTestId("turn-tokens")).toBeNull();
     expect(within(turns[1]).getByTestId("handoff-card")).toBeTruthy();
@@ -662,11 +722,11 @@ describe("resume after a hand-off", () => {
   test("a plain reload starts fresh; a second Back for the same return adds no second note", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     cleanup(); await boot(); // plain reload: no ?returned
     expect(screen.queryAllByTestId("turn")).toHaveLength(0);
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     for (let i = 0; i < 2; i++) { cleanup(); window.history.replaceState(null, "", "/?returned=a2a-lab&uc=UC1"); await boot(); }
     expect(screen.getAllByTestId("turn")).toHaveLength(1);
@@ -676,7 +736,7 @@ describe("resume after a hand-off", () => {
   test("an unknown returned app restores nothing and adds no note; Reset clears the stored chat", async () => {
     await boot();
     const u0 = userEvent.setup();
-    await u0.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u0, "UC1");
     await screen.findByTestId("turn-answer");
     cleanup();
     window.history.replaceState(null, "", "/?returned=evil-app&uc=UC1");
@@ -685,7 +745,7 @@ describe("resume after a hand-off", () => {
     expect(screen.queryAllByTestId("turn")).toHaveLength(0);
     expect(window.location.search).toBe("");
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC1"));
+    await pickPrompt(u, "UC1");
     await screen.findByTestId("turn-answer");
     await u.click(screen.getByTestId("reset"));
     await waitFor(() => expect(JSON.parse(window.sessionStorage.getItem(`cal.resume.${workspaceId()}`)).turns).toEqual([]));
@@ -700,12 +760,12 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
   const UC6 = { ...HANDOFF_UC, id: "UC6", title: "Transfer over the limit", trigger: { type: "chip", text: "transfer $2500 from checking to savings" }, expectedOutcome: "DENY", needs: ["authz"], route: { route: "Here + go deeper", app: "mock-authorize", basis: "matches lab description" } };
   const P6 = { uc: "UC6", text: "transfer $2500 from checking to savings", title: UC6.title, track: "controls", expectedOutcome: "DENY", route: "Here + go deeper" };
 
-  test("PERMIT (UC1 show my balance): the reply is the agent's answer from the run, labelled Agent", async () => {
+  test("PERMIT (UC1 show my itinerary): the reply is the agent's answer from the run, labelled Agent", async () => {
     // The sentence server/src/flow.js produces for UC1 in banking, standard persona (server/test/replies.test.js pins it).
     const reply = "Your checking balance is $4,250.00, and your savings balance is $12,800.00.";
     await boot({ runAnswer: answer(() => ({ hops: [...base(), hopOf(5, "agent-reply", 200, { reply })] })) });
     const u = userEvent.setup();
-    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
     const turn = await screen.findByTestId("turn");
     await within(turn).findByTestId("turn-answer");
     onlyReply(turn);
@@ -737,7 +797,7 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
     const refusal = { dispatched: false, refused_by: "gateway", outcome: "DENY_403", reason: "insufficient_scope" };
     await boot({ runAnswer: answer(() => ({ outcome: "DENY_403", hops: [...base().slice(0, 3), hopOf(4, "tool-refused", 403, refusal, "deny")] })) });
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC5"));
+    await pickPrompt(u, "UC5");
     const turn = await screen.findByTestId("turn");
     await within(turn).findByTestId("turn-answer");
     onlyReply(turn);
@@ -749,7 +809,7 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
   test("a step-up turn keeps its approval card (the hold the customer must act on) and its See evidence control, nothing else", async () => {
     await boot({ runAnswer: answer(() => ({ outcome: "STEP_UP", hops: [...base().slice(0, 3), hopOf(4, "tool-held", 202, { dispatched: false, waiting_for: "STEP_UP", proposed: "I'm ready to move $600 from checking to savings." }, "held")] })) });
     const u = userEvent.setup();
-    await u.click(screen.getByTestId("wtt-UC7"));
+    await pickPrompt(u, "UC7");
     const turn = await screen.findByTestId("turn");
     const card = await within(turn).findByTestId("turn-approval");
     onlyReply(turn);
@@ -777,7 +837,7 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
       return { hops: [...base(), hopOf(5, "agent-reply", 200, { reply: REAL[uc] })] };
     }) });
     const u = userEvent.setup();
-    for (const [text, n] of [["show my balance", 1], ["show my mortgage", 2], ["hand off to a specialist", 3], ["transfer $600 from checking to savings", 4]]) {
+    for (const [text, n] of [["show my itinerary", 1], ["show my mortgage", 2], ["hand off to a specialist", 3], ["refund $600 for my cancelled flight", 4]]) {
       await u.type(screen.getByTestId("composer-input"), `${text}{Enter}`);
       await waitFor(() => expect(screen.getAllByTestId("turn")).toHaveLength(n));
       await waitFor(() => expect(screen.getAllByTestId("turn")[n - 1].getAttribute("data-status")).toBe("done"));
@@ -826,5 +886,235 @@ describe("a chat turn is the message and one reply (owner, 2026-11-09)", () => {
     expect([...reply.querySelectorAll("p")].map((x) => x.textContent)).toEqual(["Agent", "This is handled in a2a-lab, its own app."]);
     expect(within(turn).getAllByRole("button").map((b) => b.textContent)).toEqual(["Open a2a-lab", "Preview here (mock)"]);
     expect(screen.getByTestId("handoff-why").textContent).toMatch(/Its home is a2a-lab \(routing table: named in lab entry\)/);
+  });
+});
+
+// ---- the shared agent-run columns (owner 2026-11-28: every agent demo has the same agent interface) ----------------------------------------------
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { decisionOf } from "./components/EvidenceColumn";
+import { promptsOf, sharedTurn } from "./components/AgentColumn";
+import { runKeyOf } from "./lib";
+
+describe("agent-run: the default tab and everything the lab had", () => {
+  test("'Agent run' is the first tab and the one that opens on load; every old tab still opens; #agent comes back", async () => {
+    await boot();
+    const tabs = within(screen.getByTestId("nav")).getAllByRole("tab");
+    expect(tabs[0].textContent).toBe("Agent run");
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("agent-column")).toBeTruthy();
+    const u = userEvent.setup();
+    for (const id of ["runs", "diagram", "talk"]) {
+      await u.click(screen.getByTestId(`nav-${id}`));
+      expect(screen.getByTestId(`nav-${id}`).getAttribute("aria-selected")).toBe("true");
+      expect(screen.queryByTestId("agent-column")).toBeNull();
+    }
+    await u.click(screen.getByTestId("nav-agent"));
+    expect(screen.getByTestId("agent-column")).toBeTruthy();
+    expect(window.location.hash).toBe("#agent");
+  });
+
+  test("the columns are the shared ones: the header, the picker dock and the composer are in one dock; the starter card shows before the first run", async () => {
+    await boot();
+    const dock = document.querySelector(".agentcol__dock");
+    expect(dock).not.toBeNull();
+    for (const id of ["what-to-type", "composer-input"]) expect(dock.contains(screen.getByTestId(id))).toBe(true);
+    expect(screen.getByTestId("evidence-starter")).toBeTruthy();
+    expect(screen.getByTestId("sequence-starter").textContent).toMatch(/The sequence diagram draws here/);
+    const u = userEvent.setup();
+    await pickPrompt(u, "UC1");
+    await screen.findByTestId("turn-answer");
+    expect(screen.queryByTestId("evidence-starter")).toBeNull();
+  });
+
+  test("a reply carries what every agent has: a Copy button, the governance line (a mock run says it was a simulated check), and no spinner once it is answered", async () => {
+    const checked = (id) => { const r = runBody(id); const hops = r.run.hops.map((h, i) => (i === 3 ? { ...h, kind: "authorize-decision", verdict: "ok", mock: true } : h)); return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { hops })) }); };
+    await boot({ runAnswer: checked });
+    const u = userEvent.setup();
+    await pickPrompt(u, "UC1");
+    const turn = await screen.findByTestId("turn");
+    await within(turn).findByTestId("turn-answer");
+    expect(within(turn).getByRole("button", { name: "Copy reply" })).toBeTruthy();
+    expect(within(turn).getByTestId("turn-governance").textContent).toMatch(/Simulated check \(mock gateway and policy\): PERMIT/);
+    expect(within(turn).queryByTestId("turn-running")).toBeNull();
+    expect(screen.getByTestId("now-line").textContent).toMatch(/steps? ran/);
+  });
+
+  test("Up arrow in the composer walks the prompts typed or picked from What to type, not the synthetic 'Run UC (picked from the list)' lines", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.click(await screen.findByTestId("mode-modal-ok")); // the modal owns the keyboard while it is open
+    await pickPrompt(u, "UC1");
+    await screen.findByTestId("turn-answer");
+    await u.click(screen.getByTestId("uc-UC5")); // a list pick selects the use case; the Run button makes the synthetic turn
+    await u.click(await screen.findByTestId("run"));
+    await waitFor(() => expect(screen.getAllByTestId("turn")).toHaveLength(2));
+    const input = screen.getByTestId("composer-input");
+    await u.click(input);
+    await u.keyboard("{ArrowUp}");
+    expect(input.value).toBe("show my itinerary");
+    await u.keyboard("{ArrowUp}");
+    expect(input.value).toBe("show my itinerary"); // the synthetic turn is not in the walk
+    expect(promptsOf([{ id: 1, said: "a", how: "scripted" }, { id: 2, said: "Run UC1 (picked from the list)", how: "picked" }, { id: 3, status: "note", said: "Back from x" }])).toEqual(["a"]);
+  });
+
+  test("a note turn carries no visitor words into the shared column (it would count as a sent prompt)", () => {
+    expect(sharedTurn({ id: 4, status: "note", said: "Back from a2a-lab (UC2.6)" }).you).toBeUndefined();
+    expect(sharedTurn({ id: 5, said: "hi", status: "running" })).toMatchObject({ you: "hi", working: true });
+  });
+});
+
+describe("agent-run: a hold the lab simulates is the end of the run, and the banner never over-claims", () => {
+  test("a step-up run is complete (Replay and Save are available) and the banner says WAITING FOR APPROVAL", async () => {
+    await boot({ runAnswer: (id) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(runBody(id, { outcome: "STEP_UP", hops: [...runBody().run.hops.slice(0, 3), { ...runBody().run.hops[3], verdict: "held" }] })) }) });
+    const u = userEvent.setup();
+    await pickPrompt(u, "UC7");
+    await screen.findByTestId("turn-approval");
+    expect(screen.getByTestId("verdict-banner").textContent).toMatch(/WAITING FOR APPROVAL/);
+    expect(screen.getByTestId("replay-run").getAttribute("aria-disabled")).toBeNull();
+    expect(screen.getByTestId("save-run").getAttribute("aria-disabled")).toBeNull();
+  });
+
+  test("decisionOf: only outcomes the lab can name are ALLOWED / REFUSED / WAITING; a guided page, an identity-provider-only run or an unknown outcome never reads ALLOWED", () => {
+    const o = (outcome, extra = {}) => decisionOf({ outcome, ...extra }, "t").outcome;
+    expect(o("PERMIT")).toBe("PERMIT");
+    expect(o("REAL_PERMIT")).toBe("PERMIT");
+    expect(o("DENY_403")).toBe("DENY");
+    expect(o("PERMIT_THEN_DENY")).toBe("DENY");
+    expect(["STEP_UP", "HITL_REQUIRED", "CIBA", "REAL_HOLD"].map((x) => o(x))).toEqual(["HOLD", "HOLD", "HOLD", "HOLD"]);
+    expect(o("REAL_DENY")).toBe("DENY");              // a Real refusal reads REFUSED like the Mock one
+    expect(o("DELEGATE_AND_EXECUTE")).toBe("PERMIT"); // an agent-to-agent success
+    expect(decisionOf({ outcome: "PERMIT", realGate: { real: false, reason: "x" } }, "t").text).toMatch(/^Ran on the Mock engine \(Real mode/); // Mock in Real mode says so (rule 19)
+    expect(decisionOf({ outcome: "PERMIT", realGate: { real: true } }, "t").text).toBe("t");
+    expect(o("LIVE_OK")).toBe("LIVE_OK"); // identity provider only: its own word, on a neutral card
+    expect(o("REAL_ERROR")).toBe("REAL_ERROR");
+    expect(decisionOf({ outcome: "GUIDED_LEARNING", kind: "guided" }, "t")).toBeNull();
+    expect(decisionOf(null, "t")).toBeNull();
+    expect(decisionOf({ outcome: "PERMIT" }, "x".repeat(500)).text).toHaveLength(200);
+  });
+});
+
+describe("agent-run: a run plays hop by hop only when it has just arrived", () => {
+  beforeEach(() => { vi.stubEnv("MODE", "development"); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  const total = () => Number(screen.getByTestId("evidence-count").textContent.match(/· (\d+) hops/)?.[1] ?? 0);
+
+  test("the run just received fills in one hop at a time; picking it again from the list, or closing Quick Config, shows it at once", async () => {
+    await boot();
+    const u = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const all = runBody().run.hops.length;
+    await pickPrompt(u, "UC1");
+    await screen.findByTestId("turn-answer");
+    expect(total()).toBeLessThan(all); // still arriving
+    await act(async () => { vi.advanceTimersByTime(650 * (all + 2)); });
+    expect(total()).toBe(all);
+    // another use case, then back to the first from the sidebar: nothing replays
+    await u.click(screen.getByTestId("uc-UC5"));
+    await act(async () => { vi.advanceTimersByTime(650 * (all + 2)); });
+    await u.click(screen.getByTestId("uc-UC1"));
+    expect(total()).toBe(all);
+    expect(screen.getByTestId("replay-run").getAttribute("aria-disabled")).toBeNull();
+    // Quick Config swaps the evidence column for itself and back: the run does not start over
+    await u.click(screen.getByTestId("qc-open"));
+    await u.click(screen.getByTestId("qc-open"));
+    expect(total()).toBe(all);
+  });
+
+  test("runKeyOf: a run keeps one key (so showing it again is not a new run); no run has none", () => {
+    const run = runBody().run;
+    expect(runKeyOf(run)).toBe(runKeyOf({ ...run }));
+    expect(runKeyOf({ ...run, traceId: "t-2" })).not.toBe(runKeyOf({ ...run, traceId: "t-1" }));
+    expect(runKeyOf(null)).toBe("");
+  });
+});
+
+describe("agent-run: the lab's own CSS never overrides the shared columns (the AR1 check, in this lab)", () => {
+  const css = (f) => readFileSync(join(process.cwd(), "src", f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const sel = (text) => [...text.matchAll(/([^{}@]+)\{[^{}]*\}/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
+  test("layout.css and app.css declare none of the selectors agent-run.css owns", () => {
+    const owned = new Set(sel(css("agent-run/agent-run.css")));
+    const mine = [...sel(css("layout.css")), ...sel(css("app.css"))];
+    const clash = [...new Set(mine.filter((s) => owned.has(s) && s !== ".sr-only"))]; // .sr-only is a utility every page declares
+    expect(clash).toEqual([]);
+  });
+  test("Quick Config keeps its own panel rule (it replaces the evidence column in the same row); agent-run.css loads after standalone-ui.css and before app.css", () => {
+    expect(css("layout.css")).toMatch(/\.qc \{[^}]*flex: 999 1 360px/);
+    const main = readFileSync(join(process.cwd(), "src/main.jsx"), "utf8");
+    const at = (s) => main.indexOf(s);
+    expect(at("styles/standalone-ui.css")).toBeGreaterThan(-1);
+    expect(at("agent-run/agent-run.css")).toBeGreaterThan(at("styles/standalone-ui.css"));
+    expect(at("./app.css")).toBeGreaterThan(at("agent-run/agent-run.css"));
+  });
+  test("the Ping mark is served from the page's own origin (public/branding/ping-logo.png)", () => {
+    expect(readFileSync(join(process.cwd(), "public/branding/ping-logo.png")).length).toBeGreaterThan(1000);
+  });
+});
+
+describe("agent-run: review fixes in the lab", () => {
+  test("a Guide-routed use case that the engine computed has no banner and no reply in the saved file (the chat says it is a guide)", async () => {
+    ROUTES.UC5 = { route: "Guide", app: null, basis: null };
+    let blob = null;
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn((b) => { blob = b; return "blob:g"; }), revokeObjectURL: vi.fn() }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      await boot();
+      const u = userEvent.setup();
+      await u.click(screen.getByTestId("uc-UC5"));
+      await u.click(await screen.findByTestId("run"));
+      await screen.findByTestId("turn-guide-say");
+      await waitFor(() => expect(screen.getByTestId("replay-run").getAttribute("aria-disabled")).toBeNull());
+      expect(screen.queryByTestId("verdict-banner")).toBeNull();
+      await u.click(screen.getByTestId("save-run"));
+      const text = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob); });
+      expect(JSON.parse(text).turns).toEqual([]); // the chat has no reply for a Guide, so the saved file has none either
+    } finally { delete ROUTES.UC5; }
+  });
+
+  test("Save run writes agent-run/1 with the turn's words, who answered and the OUTCOME; Replay is wired; Copy copies the reply", async () => {
+    let blob = null;
+    const create = vi.fn((b) => { blob = b; return "blob:x"; });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {}); // jsdom cannot navigate to a blob: url
+    const readBlob = (b) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(b); });
+    await boot();
+    const u = userEvent.setup(); // installs its own clipboard
+    await pickPrompt(u, "UC5");
+    const turn = await screen.findByTestId("turn");
+    await within(turn).findByTestId("turn-answer");
+    await u.click(within(turn).getByRole("button", { name: "Copy reply" }));
+    expect(await navigator.clipboard.readText()).toBe(within(turn).getByTestId("turn-answer-text").textContent);
+    await u.click(screen.getByTestId("save-run"));
+    expect(create).toHaveBeenCalledTimes(1);
+    const file = JSON.parse(await readBlob(blob));
+    expect(file.format).toBe("agent-run/1");
+    expect(file.turns).toHaveLength(1);
+    expect(file.turns[0]).toMatchObject({ you: "use the wrong scope", outcome: expect.any(String) });
+    expect(file.turns[0].outcome).toBe(within(turn).getByTestId("turn-outcome").textContent); // the verdict is in the file, not null
+    expect(file.turns[0].text).toBeTruthy();
+    expect(file.hops.length).toBeGreaterThan(0);
+    await u.click(screen.getByTestId("replay-run")); // wired: it does not throw and the run stays on screen
+    expect(screen.getByTestId("evidence-count").textContent).toMatch(/^UC5 ·/);
+  });
+
+  test("New chat does not leave the previous run's Now line over the empty starter; the starter card names Mock IdP in Mock", async () => {
+    await boot();
+    expect(screen.getByTestId("starter-actor-idp").textContent).toMatch(/Mock IdP/);
+    const u = userEvent.setup();
+    await pickPrompt(u, "UC1");
+    await screen.findByTestId("turn-answer");
+    expect(screen.getByTestId("now-line")).toBeTruthy();
+    await u.click(screen.getByTestId("new-chat"));
+    expect(screen.getByTestId("starters")).toBeTruthy();
+    expect(screen.queryByTestId("now-line")).toBeNull();
+  });
+
+  test("the no-view message keeps its Quick Config pointer", async () => {
+    await boot();
+    const u = userEvent.setup();
+    await u.click(screen.getByTestId("qc-open"));
+    await u.click(screen.getByTestId("qc-sequence-off"));
+    await u.click(screen.getByTestId("qc-tokens-off")); // Sequence and Tokens are the embedded defaults: with both off, no view is embedded
+    await u.click(screen.getByTestId("qc-close"));
+    expect(screen.getByTestId("no-view").textContent).toMatch(/Pick a tab, or turn one on in Quick Config/);
   });
 });

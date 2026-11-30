@@ -155,9 +155,9 @@ test('step 2: the Dockerfile builds the web app in its own stage and copies only
   assert.equal((d.match(/^FROM node:26-alpine/gm) || []).length, 2); assert.match(d, /^USER node$/m);
 });
 
-test('review fix: package.json counts ten verticals (three full, seven stubs), not eleven', () => {
+test('review fix: package.json counts ten verticals (four full, six stubs), not eleven', () => {
   const d = JSON.parse(read('package.json')).description;
-  assert.match(d, /ten verticals \(three full packs and seven stubs\)/); assert.ok(!/eleven/i.test(d));
+  assert.match(d, /ten verticals \(four full packs and six stubs\)/); assert.ok(!/eleven/i.test(d));
 });
 
 test('review fix: the README names the UC28 title change, the guided matchesExpected null, and that a restart frees workspace slots', () => {
@@ -168,9 +168,9 @@ test('review fix: the README names the UC28 title change, the guided matchesExpe
   assert.match(r, /set on 6 entries/);
 });
 
-test('review fix: the talk track says seven stub verticals', () => {
+test('review fix: the talk track says six stub verticals', () => {
   const t = read('docs/talk-track.md');
-  assert.match(t, /Seven verticals are data stubs/); assert.ok(!/Eight verticals are data stubs/.test(t));
+  assert.match(t, /Six verticals are data stubs/); assert.ok(!/Seven verticals are data stubs|Eight verticals are data stubs/.test(t));
 });
 
 test('step 3: CI has no self-skipping conformance job (it would be a green check with nothing behind it), the pack and the talk track carry live mode, and Docker takes Real from the app .env by name only', () => {

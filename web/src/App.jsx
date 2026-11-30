@@ -11,9 +11,11 @@ import FullPageEvidence from "./components/FullPageEvidence";
 import QuickConfig from "./components/QuickConfig";
 import SetupSidebar, { VerticalSelect } from "./components/SetupSidebar";
 import { getJson, postJson, resetWorkspace } from "./api";
-import { EXTRAS, HOSTED_REAL_NOTE, newTraceparent } from "./lib";
-import { matchPrompt, reasoningOf } from "./chat";
-import { isHandoff } from "./handoff";
+import { EXTRAS, HOSTED_REAL_NOTE, newTraceparent, runKeyOf } from "./lib";
+import { useRevealedHops } from "./agent-run/useRevealedHops";
+import { nowOf } from "./agent-run/nowLine";
+import { matchPrompt, reasoningOf, replyOf } from "./chat";
+import { isHandoff, routeOf } from "./handoff";
 import { chooseTab, cleanConfig, loadConfig, saveConfig, setView } from "./quickConfig";
 import { workspaceId } from "./workspace";
 import { loadResume, saveResume, takeReturn } from "./resume";
@@ -31,7 +33,7 @@ import "./layout.css";
 // The nav holds the agent's own areas only. An extra page joins the "More" menu beside it when a run of a use case that opens it succeeds, and
 // Reset removes it (one menu, so the shell bar stays one row however many extra pages are open).
 export const BASE_NAV = [
-  { id: "agent", label: "Agent" },
+  { id: "agent", label: "Agent run" }, // the standard's name for the first and default tab (id, hash and test ids unchanged)
   { id: "runs", label: "Run history" },
   { id: "diagram", label: "Diagram" },
   { id: "talk", label: "Talk track" },
@@ -54,6 +56,9 @@ const THEMES = [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]];
 const savedTheme = () => { try { const t = window.localStorage.getItem(THEME_KEY); return THEMES.some(([id]) => id === t) ? t : "auto"; } catch { return "auto"; } };
 const applyTheme = (t) => { const root = document.documentElement; if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else root.removeAttribute("data-theme"); };
 const viewFromHash = () => window.location.hash.replace("#", "");
+// Why Real moves the page to the Banking pack (the SE mcp-server serves Banking tools only; server/src/realGate.js SE_MCP_TOOLS). Worded for both Real
+// levels: identity-provider-only Real calls no mcp-server, but the pack is still the one Real is built on.
+const REAL_BANKING_NOTE = " Real is built on the Banking pack (the SE mcp-server serves Banking tools only), so the Banking pack is selected.";
 const resultKey = (id, vertical, persona, mode) => `${id}|${vertical}|${persona}|${mode}`;
 // The hop the evidence opens on after a run: the one that decided or stopped it, else none (the visitor clicks).
 const focusHop = (run) => (run?.hops || []).find((h) => h.decision || (h.verdict && h.verdict !== "ok" && h.verdict !== "skip"))?.n ?? null;
@@ -93,7 +98,12 @@ export default function App() {
   const [liveReason, setLiveReason] = useState(null);
   const [modeMsg, setModeMsg] = useState("");
   const [modeFailed, setModeFailed] = useState(false);
-  const [vertical, setVertical] = useState(resumed?.vertical || "banking");
+  const [vertical, setVertical] = useState(resumed?.vertical || "airlines");
+  const verticalRef = useRef(vertical); verticalRef.current = vertical;
+  // The one rule for Real: it runs on the Banking pack. Every place the page learns that Real is on (the visitor's choice, the mode the server reports on
+  // load or Reset) calls this; true when it moved the page. A visitor who then picks another pack by hand is left there; going back to Mock never moves it.
+  const bankForReal = useCallback(() => { if (verticalRef.current === "banking") return false; verticalRef.current = "banking"; setVertical("banking"); return true; }, []);
+  const pickVertical = (v) => { setVertical(v); setModeMsg((m) => m.replace(REAL_BANKING_NOTE, "").trim()); }; // the note is stale once the visitor picks another pack
   const [persona, setPersona] = useState(resumed?.persona || "standard");
   const [catalog, setCatalog] = useState(null);
   const [prompts, setPrompts] = useState([]);
@@ -102,12 +112,14 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [opened, setOpened] = useState({});
   const [last, setLast] = useState(null);
+  const [freshKey, setFreshKey] = useState(""); // the run just received: only it plays hop by hop; a run shown again (a pick, a persona or mode switch) appears at once
   const [runCount, setRunCount] = useState(0);
   const [view, setView_] = useState(viewFromHash());
   const [theme, setThemeState] = useState(savedTheme);
   const [cfg, setCfg] = useState(() => loadConfig(workspaceId()));
   const [qcOpen, setQcOpen] = useState(false);
   const [turns, setTurns] = useState(resumed?.turns || []);
+  const [pickedSince, setPickedSince] = useState(false); // the visitor chose a use case after the last turn (or New chat): the evidence on screen is then their choice, not left over from an earlier prompt
   const [selHop, setSelHop] = useState(null);
   const [several, setSeveral] = useState(false);
   const [sessions, setSessions] = useState([]);
@@ -140,7 +152,7 @@ export default function App() {
   const setTheme = (t) => { setThemeState(t); try { window.localStorage.setItem(THEME_KEY, t); } catch { /* storage blocked */ } };
 
   // If the server does not answer, the mode stays unknown (the chip and the banner say so); a mode it never told us is not claimed.
-  const loadMode = useCallback(() => getJson("/api/mode").then((m) => { setMode(m.mode); setModeFailed(false); setLiveReason(m.live === "allowed" ? null : m.liveReason); }, () => setModeFailed(true)), []);
+  const loadMode = useCallback(() => getJson("/api/mode").then((m) => { setMode(m.mode); setModeFailed(false); setLiveReason(m.live === "allowed" ? null : m.liveReason); if (m.mode === "live" && bankForReal()) setModeMsg(REAL_BANKING_NOTE.trim()); }, () => setModeFailed(true)), [bankForReal]);
   useEffect(() => { getJson("/api/info").then(setInfo, (e) => setError(e.message)); loadMode(); }, [loadMode]);
   const realLevel = info?.real?.level ?? null;
   const loadSignin = useCallback(() => getJson("/api/signin").then(setSignin, () => setSignin(null)), []);
@@ -210,9 +222,18 @@ export default function App() {
   const personas = info?.personas || ["standard", "premium"];
   const result = uc ? results[resultKey(uc.id, vertical, persona, mode)] : null;
   const evRun = result?.ok ? result.body.run : null;
+  // The live reveal lives here, above the Quick Config swap and the full-page views, so a column coming back does not replay the run. Holds are terminal: the lab's
+  // approval waits are simulated and nobody answers them.
+  const evKey = runKeyOf(evRun);
+  const live = useRevealedHops({ hops: evRun?.hops || [], runKey: evKey, animate: evKey !== "" && evKey === freshKey, holds: "terminal" });
+  useEffect(() => { if (freshKey && evKey !== freshKey) setFreshKey(""); }, [evKey, freshKey]); // the fresh run is consumed once another run is on screen: coming back to it shows it at once
   // The Why line above the evidence tabs: how the turn that made this run chose its use case, then what the run did (the chat shows the reply only).
   const evTurn = evRun ? [...turns].reverse().find((t) => t.result?.ok && t.result.body.run === evRun) : null;
   const why = evRun && uc ? reasoningOf(evTurn ? { ...evTurn, uc } : { uc, how: "picked" }, evRun) : null;
+  const evGuide = Boolean(uc && routeOf(uc).route === "Guide"); // a Guide use case has no reply in the chat, so none in the banner or the saved file
+  const evReply = evRun && !evGuide ? (() => { try { return replyOf(evRun); } catch { return null; } })() : null;
+  const decisionText = evReply ? evReply.text || evReply.approval?.body || "" : "";
+  const saveTurns = evTurn && evReply ? [{ you: evTurn.said, who: evReply.who, text: decisionText, outcome: evRun.outcome }] : []; // the turn of the run on screen, for "Save run (JSON)"
   const cast = story?.cast || {};
   const userId = persona === "premium" ? cast.castUser2 : cast.castUser;
   const verticals = info?.verticals || [];
@@ -221,7 +242,7 @@ export default function App() {
   // A use case whose lab inputs name a persona (UC21 needs premium) selects it, so the first Run gives the result the page shows and the README promises.
   const personaFor = (u) => { const needs = u?.labInputs?.persona; return needs && personas.includes(needs) ? needs : null; };
   const pick = (id) => {
-    setSelectedId(id);
+    setSelectedId(id); setPickedSince(true);
     setSelHop(null);
     const u = allUc.find((x) => x.id === id);
     const needs = personaFor(u);
@@ -258,6 +279,7 @@ export default function App() {
     if (tid) patchTurn(tid, { status: "done", result: res });
     if (res.ok) {
       setLast({ run: res.body.run, ucId: u.id });
+      setFreshKey(runKeyOf(res.body.run));
       setSelHop(focusHop(res.body.run));
       if (res.body.run.kind !== "live" && Object.hasOwn(EXTRAS, u.opens)) setOpened((o) => ({ ...o, [u.opens]: { run: res.body.run, uc: u } }));
     }
@@ -275,7 +297,7 @@ export default function App() {
   useEffect(() => { dropPick(); }, [vertical]);
   const answer = (said, source, m, brainNote) => {
     const u = m ? allUc.find((x) => x.id === m.uc) : null;
-    if (!u) { const id = ++turnSeq.current; setTurns((ts) => [...ts, { id, said, status: "nomatch", source, brainNote }]); return; }
+    if (!u) { const id = ++turnSeq.current; setTurns((ts) => [...ts, { id, said, status: "nomatch", source, brainNote }]); setPickedSince(false); return; }
     const who = personaFor(u) || persona;
     setSelectedId(u.id); setSelHop(null); setPersona(who);
     if (isHandoff(u)) { const id = ++turnSeq.current; setTurns((ts) => [...ts, { id, said, uc: u, vertical, how: m.how, status: "handoff", source, brainNote }]); return; }
@@ -316,9 +338,13 @@ export default function App() {
     const res = await postJson("/api/mode", { source: m === "live" ? "real" : "mock" }).catch(() => ({ ok: false, status: 0, body: { detail: "The server did not answer." } }));
     if (res.ok) {
       setMode(res.body.source === "real" ? "live" : "mock");
-      setModeMsg(res.body.source !== "real" ? "Mock selected." : realLevel === "full"
+      // Real runs use the SE mcp-server, which serves Banking tools only: choosing Real on another pack selects the Banking pack and says so.
+      // Going back to Mock leaves the vertical alone.
+      const toBanking = res.body.source === "real" && bankForReal();
+      setModeMsg((res.body.source !== "real" ? "Mock selected." : realLevel === "full"
         ? "Real selected. Sign in (pi.flow), then a run calls PingOne (agent token, token exchange) and the Agent Gateway for the use cases SE serves; the others run Mock and say why."
-        : "Real selected, identity provider only. A run makes two real calls to your PingOne environment (its discovery document and the worker client's token) and runs nothing else.");
+        : "Real selected, identity provider only. A run makes two real calls to your PingOne environment (its discovery document and the worker client's token) and runs nothing else.")
+        + (toBanking ? REAL_BANKING_NOTE : ""));
       if (res.body.source === "real" && realLevel === "full") loadSignin();
     }
     else setModeMsg(`${m === "live" ? "Real" : "That mode"} was refused (HTTP ${res.status || "none"}): ${res.body?.message || res.body?.detail || "no reason given"}`);
@@ -331,7 +357,7 @@ export default function App() {
     dropPick();
     setRunning(false);
     const ok = await resetWorkspace().catch(() => false);
-    setResults({}); setOpened({}); setLast(null); setTurns([]); setSelHop(null); setRunCount((n) => n + 1); setModeMsg("");
+    setResults({}); setOpened({}); setLast(null); setFreshKey(""); setTurns([]); setSelHop(null); setRunCount((n) => n + 1); setModeMsg("");
     setResetSignal((n) => n + 1);
     if (viewFromHash().startsWith(EXTRA_PREFIX)) select("agent");
     await loadMode();
@@ -365,7 +391,7 @@ export default function App() {
   const extraKey = current.startsWith(EXTRA_PREFIX) ? current.slice(EXTRA_PREFIX.length) : null;
   const sayIds = PRESENTER_TALK[extraKey ? "extra" : current] || [];
   const verticalLabel = verticalInfo?.label || vertical;
-  const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={setVertical} />;
+  const verticalSelect = <VerticalSelect vertical={vertical} verticals={verticals} onChange={pickVertical} />;
   const lastTurn = shownTurns[shownTurns.length - 1];
   const showHandoff = Boolean(uc && isHandoff(uc) && !evRun);
   return (
@@ -438,8 +464,8 @@ export default function App() {
           {current === "agent" && !page && (
             <div className="agno" data-several={several ? "true" : undefined}>
               {!presenter && (
-                <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); }} mode={mode} host={cast.castHost} several={several} setSeveral={setSeveral} agent={cast.castAgent}
-                  vertical={vertical} verticals={verticals} onVertical={setVertical} sessions={sessions} onSession={pick}
+                <SetupSidebar onNewChat={() => { dropPick(); setTurns([]); setSelHop(null); setPickedSince(false); }} mode={mode} host={cast.castHost} several={several} setSeveral={setSeveral} agent={cast.castAgent}
+                  vertical={vertical} verticals={verticals} onVertical={pickVertical} sessions={sessions} onSession={pick}
                   brain={cfg.brain} brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))}>
                   <UseCasePicker catalog={catalog} selectedId={selectedId} onPick={pick} failed={!catalog && !!error} keep={several ? isHandoff : null} />
                 </SetupSidebar>
@@ -447,19 +473,20 @@ export default function App() {
               {!presenter && <div className="col-handle" role="separator" aria-orientation="vertical" aria-label="Resize setup sidebar" onPointerDown={onSetupHandleDown} />}
               <div className="work">
                 <AgentColumn agent={cast.castAgent} brand={cast.castBrand} userId={userId} vertical={vertical} verticalLabel={verticalLabel} stub={stub} prompts={prompts} turns={shownTurns}
-                  status={busy ? "running" : statusOf(lastTurn)} onSay={say} onHop={onHop} onPreview={preview} running={busy} />
+                  status={busy || (live.playing && evKey === freshKey) ? "running" : statusOf(lastTurn)} onSay={say} onHop={onHop} onPreview={preview} running={busy}
+                  now={shownTurns.length > 0 && evKey !== "" && (evKey === freshKey || live.playing) ? nowOf(live) : null} />
                 {qcOpen ? (
                   <QuickConfig id="quick-config" mode={mode} liveReason={liveReason} realTitle={realTitle} hostedOnly={hostedOnly} onMode={chooseMode} config={cfg}
                     brainInfo={brainInfo} onBrain={(b) => setCfg((c) => ({ ...c, brain: b }))} onRouting={(r) => setCfg((c) => ({ ...c, routing: r }))}
                     onView={(v, s) => setCfg((c) => setView(c, v, s))} onText={(t) => setCfg((c) => ({ ...c, text: t }))} onPresenter={setPresenter}
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
-                  <EvidenceColumn run={evRun} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
-                    vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why}>
+                  <EvidenceColumn run={evRun} live={live} mode={mode} decisionText={decisionText} saveTurns={saveTurns} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
+                    vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why} stale={!evRun || pickedSince ? false : lastTurn?.status === "nomatch" ? "nomatch" : shownTurns.length === 0 ? "empty" : false}>
                     {uc && (
                       <details className="ucpanel" open ref={runRef} data-testid="uc-panel">
                         <summary>Use case {uc.id}: inputs, persona, Run and the raw result</summary>
-                        <RunPanel uc={uc} vertical={vertical} verticals={verticals} persona={persona} setPersona={setPersona} personas={personas} onRun={run} running={busy} result={result} mode={mode} />
+                        <RunPanel uc={uc} vertical={vertical} verticals={verticals} persona={persona} setPersona={setPersona} personas={personas} onRun={run} running={busy} result={result && (!result.ok || !evRun || live.done) ? result : null} mode={mode} />
                       </details>
                     )}
                   </EvidenceColumn>

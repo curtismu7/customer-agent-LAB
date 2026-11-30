@@ -18,7 +18,7 @@ const ranKinds = (r) => ran(r).map((h) => h.kind);
 const FRAME = ['website', 'sign-in', 'prompt', 'agent-receive', 'tools-list-challenge', 'tools-list', 'llm-plan'];
 const strip = (r) => JSON.parse(JSON.stringify(r, (k, v) => (typeof v === 'string' ? v.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, (m) => m.split('.').slice(0, 2).join('.')) : v)));
 
-test('all 87 use cases run in mock in all three full verticals and the COMPUTED outcome equals the manifest expectedOutcome', () => {
+test('all 87 use cases run in mock in all four full verticals and the COMPUTED outcome equals the manifest expectedOutcome', () => {
   let n = 0;
   for (const vertical of Object.keys(VERTICALS)) {
     for (const uc of MANIFEST.usecases) {
@@ -28,7 +28,7 @@ test('all 87 use cases run in mock in all three full verticals and the COMPUTED 
       n += 1;
     }
   }
-  assert.equal(n, 87 * 3);
+  assert.equal(n, 87 * 4);
 });
 
 test('54 use cases are computed by the engine, 33 are guided pages whose outcome is the catalog label (and say so)', () => {
@@ -247,8 +247,8 @@ test('the situation table names only real use cases, and the engine never reads 
 });
 
 test('only full verticals exist as packs; the stubs are names only', () => {
-  assert.deepEqual(Object.keys(VERTICALS), ['banking', 'healthcare', 'retail']);
-  assert.equal(Object.keys(STUB_VERTICALS).length, 7);
+  assert.deepEqual(Object.keys(VERTICALS), ['airlines', 'banking', 'healthcare', 'retail']);
+  assert.equal(Object.keys(STUB_VERTICALS).length, 6);
   assert.ok(!Object.keys(STUB_VERTICALS).includes('walbuy'));
 });
 

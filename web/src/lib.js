@@ -40,6 +40,8 @@ export const extraHops = (opens, hops) => {
 };
 
 // Hop counts count the hops that ran; the not-in-path ones (verdict skip) are named as "+M not in this run" wherever a total is shown.
+// Identifies a run for the live reveal: a run just received has a new key (it plays); the same run shown again keeps its key (it does not replay).
+export const runKeyOf = (run) => (run ? String(run.traceId || `${run.useCase?.id}:${run.mode}:${(run.hops || []).length}:${run.outcome}`) : "");
 export const ranCount = (hops) => (hops || []).filter((h) => h.verdict !== "skip").length;
 export const notRunText = (hops, sep = " · ") => { const m = (hops || []).length - ranCount(hops); return m > 0 ? `${sep}+${m} not in this run` : ""; };
 

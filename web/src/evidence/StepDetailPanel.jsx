@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Tag } from "./Tag";
-import { Json } from "../components/Bits";
 import { actorOf, readPref, STAGE_STATE, txt, verdictState, verdictWord, withSkipped, writePref } from "./lanes";
-import { DecodedTokens } from "../components/JsonPane.jsx";
+import { Json, DecodedTokens } from "../components/JsonPane.jsx";
 import "./evidence.css";
 
 // One hop's full detail, ported from AI-DEMO2's StepDetailPanel and ordered claim before evidence: what happened, the

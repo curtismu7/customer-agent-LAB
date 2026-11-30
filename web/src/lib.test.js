@@ -36,7 +36,7 @@ describe("lib", () => {
   });
   test("haystack covers id, title, needs, flag and trigger, lower-cased", () => {
     const h = haystack(USECASES[2]);
-    for (const w of ["uc9", "group-gated", "authz", "ff_authorize_group_policy", "show my balance"]) expect(h).toContain(w);
+    for (const w of ["uc9", "group-gated", "authz", "ff_authorize_group_policy", "show my itinerary"]) expect(h).toContain(w);
   });
   test("newTraceparent is a valid W3C traceparent, never all zero, and fresh each time", () => {
     const a = newTraceparent(), b = newTraceparent();

@@ -20,7 +20,7 @@ export const brainLabel = (b) => (!b?.configured ? "llama.cpp · not configured"
 export default function SetupSidebar({ onNewChat, mode, host, several, setSeveral, agent, vertical, verticals, onVertical, sessions, onSession, brain = "scripted", brainInfo = null, onBrain = () => {}, children }) {
   return (
     <aside className="setup" aria-label="Setup" data-testid="setup">
-      <button type="button" className="primary setup__new" onClick={onNewChat} data-testid="new-chat">+ New chat</button>
+      <button type="button" className="setup__new" onClick={onNewChat} data-testid="new-chat">+ New chat</button>
       <p className="kicker">Gateway</p>
       <p className="setup__gw" data-testid="gateway-status">
         <Tag state={mode === "live" ? "warn" : "ok"}>{mode === "live" ? "not used" : "simulated"}</Tag>{" "}
