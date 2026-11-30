@@ -158,7 +158,7 @@ describe("What to type and the Scripted brain", () => {
   test("a prompt that matches nothing says the evidence on screen is from the earlier run, and drops that run's verdict; the next real run clears the note", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
     await screen.findByTestId("turn-answer");
     await waitFor(() => expect(screen.getByTestId("evidence-more")).toBeTruthy());
     expect(screen.queryByTestId("evidence-stale")).toBeNull();
@@ -166,14 +166,14 @@ describe("What to type and the Scripted brain", () => {
     await screen.findByTestId("turn-nomatch");
     expect(screen.getByTestId("evidence-stale").textContent).toMatch(/No run for your last prompt\. The evidence below is from UC1, run earlier\./);
     expect(screen.queryByTestId("verdict-banner")).toBeNull();
-    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
     await waitFor(() => expect(screen.queryByTestId("evidence-stale")).toBeNull());
   });
 
   test("New chat leaves old evidence on screen beside an empty chat: it is labelled as earlier, and the old verdict is not shown", async () => {
     await boot();
     const u = userEvent.setup();
-    await u.type(screen.getByTestId("composer-input"), "show my balance{Enter}");
+    await u.type(screen.getByTestId("composer-input"), "show my itinerary{Enter}");
     await screen.findByTestId("turn-answer");
     await waitFor(() => expect(screen.getByTestId("evidence-more")).toBeTruthy());
     expect(screen.queryByTestId("evidence-stale")).toBeNull();

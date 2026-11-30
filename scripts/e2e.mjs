@@ -454,7 +454,7 @@ try {
       check((await overflow()) <= 0, `${tag}: the live result does not scroll sideways (${await overflow()} px)`);
       if (tag === 'live-desktop-light' || tag === 'live-phone-dark') await page.screenshot({ path: path.join(shots, `${tag}.png`), fullPage: true });
       fake.state.behaviour = 'bad-secret';
-      await t('run').click(); await page.waitForFunction(() => document.querySelector('[data-testid="outcome"]').textContent === 'LIVE_REFUSED');
+      await t('run').click(); await page.waitForFunction(() => document.querySelector('[data-testid="outcome"]')?.textContent === 'LIVE_REFUSED');
       check((await t('hop').nth(1).getByTestId('hop-verdict').innerText()) === 'deny' && (await t('tokens').count()) === 0, `${tag}: a refused client secret shows a deny hop and no token`);
       await t('nav-runs').click(); await t('history').waitFor();
       check((await t('history-row').count()) === 2 && (await t('history-row').first().innerText()).includes('n/a (live)'), `${tag}: run history lists both live runs`);
