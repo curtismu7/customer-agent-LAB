@@ -475,7 +475,7 @@ export default function App() {
                     onReset={() => setCfg(cleanConfig(null))} onClose={() => { setQcOpen(false); document.querySelector('[data-testid="qc-open"]')?.focus(); }} />
                 ) : (
                   <EvidenceColumn run={evRun} live={live} mode={mode} decisionText={decisionText} saveTurns={saveTurns} selHop={selHop} onSelect={setSelHop} config={cfg} onTab={(v) => setCfg((c) => chooseTab(c, v))} onFull={select}
-                    vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why}>
+                    vertical={vertical} resetSignal={resetSignal} lastRun={last} uc={uc} catalog={catalog} userId={userId} showHandoff={showHandoff} why={why} stale={!evRun ? false : lastTurn?.status === "nomatch" ? "nomatch" : shownTurns.length === 0 ? "empty" : false}>
                     {uc && (
                       <details className="ucpanel" open ref={runRef} data-testid="uc-panel">
                         <summary>Use case {uc.id}: inputs, persona, Run and the raw result</summary>

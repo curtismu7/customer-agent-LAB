@@ -91,7 +91,7 @@ export function decisionOf(run, text) {
 // with this lab's pieces in its slots: go deeper, Why and the hop sources above the view chips, the hand-off summary instead of the views, the lab's own
 // Topology and Tokens, the Quick Config choice of view, and the use-case panel (Run, inputs, raw result) at the bottom.
 //   live: what useRevealedHops returned for this run (hops arrive one by one for a run just received; a run shown again appears at once)
-export default function EvidenceColumn({ run, live, mode, selHop, onSelect, config, onTab, onFull, vertical, resetSignal, lastRun, uc, catalog, userId, showHandoff, why, decisionText, saveTurns, children }) {
+export default function EvidenceColumn({ run, live, mode, selHop, onSelect, config, onTab, onFull, vertical, resetSignal, lastRun, uc, catalog, userId, showHandoff, why, decisionText, saveTurns, stale = false, children }) {
   const hops = run?.hops || [];
   const shown = live.shown;
   const tabs = VIEWS.filter((v) => DIAGRAMS.includes(v) || config.views.tokens === "embedded");
@@ -108,16 +108,22 @@ export default function EvidenceColumn({ run, live, mode, selHop, onSelect, conf
   return (
     <SharedEvidenceColumn
       hops={hops} shown={shown} started={Boolean(run)} selected={sel} onSelect={onSelect} onCloseDetail={() => onSelect(null)}
-      decision={run && done && !(uc && routeOf(uc).route === "Guide") ? decisionOf(run, decisionText) : null}
+      decision={run && done && !stale && !(uc && routeOf(uc).route === "Guide") ? decisionOf(run, decisionText) : null} /* a stale run's verdict is not the answer to the last prompt */
       views={tabs} view={tab} onView={onTab} JsonView={Json} holds="terminal"
       viewContent={{ topology: <DiagramView vertical={vertical} resetSignal={resetSignal} lastRun={lastRun} />, ...(tokens ? { tokens } : {}) }}
       count={count} working={Boolean(run) && live.playing}
       headerExtra={<button type="button" onClick={() => onFull("sequence")} data-testid="full-sequence" title="The sequence view on a page of its own">Full page</button>}
       lead={showHandoff ? null : (
         <>
+          {stale && <p className="evstale" role="status" data-testid="evidence-stale">{stale === "empty" ? "This chat has no run yet." : "No run for your last prompt."} The evidence below is from {run.useCase?.id}, run earlier.</p>}
           {run && uc && run.useCase?.id === uc.id && <GoDeeper uc={uc} vertical={vertical} userId={userId} />}
-          {run && done && <Why steps={why} testId="evidence-why" />}
-          {run && done && <HopSources run={run} />}
+          {run && done && (
+            <details className="evmore" data-testid="evidence-more">
+              <summary>Why this run went this way, and where each hop ran</summary>
+              <Why steps={why} testId="evidence-why" />
+              <HopSources run={run} />
+            </details>
+          )}
         </>
       )}
       replace={showHandoff ? <HandoffSummary uc={uc} catalog={catalog} vertical={vertical} userId={userId} /> : undefined}
