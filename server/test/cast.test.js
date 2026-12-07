@@ -6,6 +6,7 @@ import path from 'node:path';
 import { VERTICALS, STUB_VERTICALS, DEFAULT_CAST, DEFAULT_VERTICAL, OPTIONAL_CAST_KEYS, canonicalVertical, verticalFrom, unfilled, fill, fillDeep, loadCast, verticalList, isFullVertical, isKnownVertical, personaOf, toolFor, roleOf, TOOL_ROLES } from '../src/cast.js';
 import { LABELS, EXTRA_TOKENS, NOT_DEMONSTRATED, rawStory } from '../src/data.js';
 import { buildStory, renderTalkTrackMarkdown } from '../src/story.js';
+import { AIRLINE, RETIRED_AIRLINE_NAMES } from '../src/brand/airlineBrand.js';
 
 test('four full vertical packs define every {{token}} the labels and the story use; a test fails on any undefined token', () => {
   assert.deepEqual(Object.keys(VERTICALS), ['airlines', 'banking', 'healthcare', 'retail']);
@@ -31,13 +32,13 @@ test('all packs share one set of keys, every value is a plain short string and n
 
 test('fill never reads inherited properties: {{__proto__}} and {{constructor}} stay as text', () => {
   assert.equal(fill('a {{__proto__}} b {{constructor}} c {{toString}}', DEFAULT_CAST), 'a {{__proto__}} b {{constructor}} c {{toString}}');
-  assert.deepEqual(fillDeep({ a: ['{{castBrand}}', { b: '{{castUser}}' }], n: 1, z: null }, DEFAULT_CAST), { a: ['AirGuard Airlines', { b: 'emma.hartley' }], n: 1, z: null });
+  assert.deepEqual(fillDeep({ a: ['{{castBrand}}', { b: '{{castUser}}' }], n: 1, z: null }, DEFAULT_CAST), { a: [AIRLINE.name, { b: 'emma.hartley' }], n: 1, z: null });
 });
 
 test('fillDeep is iterative: a structure 50,000 levels deep does not overflow the stack', () => {
   let deep = '{{castBrand}}'; for (let i = 0; i < 50000; i++) deep = { x: deep };
   let out = fillDeep(deep, DEFAULT_CAST); let n = 0; while (typeof out === 'object') { out = out.x; n++; }
-  assert.equal(n, 50000); assert.equal(out, 'AirGuard Airlines');
+  assert.equal(n, 50000); assert.equal(out, AIRLINE.name);
 });
 
 test('six verticals are data stubs (a name only); one customer-flavoured source name is left out', () => {
@@ -80,9 +81,11 @@ test('customer.config.json can set only the brand and a one-label host; a bad va
       fs.writeFileSync(f, JSON.stringify({ cast: bad }));
       const d = loadCast(f, 'retail'); assert.equal(d.castBrand, VERTICALS.retail.castBrand); assert.equal(d.castHost, VERTICALS.retail.castHost);
     }
-    fs.writeFileSync(f, 'not json'); assert.equal(loadCast(f).castBrand, 'AirGuard Airlines');
+    fs.writeFileSync(f, JSON.stringify({ cast: { brand: RETIRED_AIRLINE_NAMES[0] } }));
+    assert.equal(loadCast(f).castBrand, RETIRED_AIRLINE_NAMES[0], "a colleague's saved brand override still wins");
+    fs.writeFileSync(f, 'not json'); assert.equal(loadCast(f).castBrand, AIRLINE.name);
     assert.equal(loadCast('/nonexistent/c.json', 'healthcare').castBrand, 'Contoso Health');
-    assert.equal(loadCast(f, '__proto__').castBrand, 'AirGuard Airlines', 'an unknown vertical falls back to the default');
+    assert.equal(loadCast(f, '__proto__').castBrand, AIRLINE.name, 'an unknown vertical falls back to the default');
     assert.equal(loadCast('/nonexistent/c.json', 'banking').castBrand, 'Fabrikam Bank', 'a saved config that says banking keeps working');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
@@ -103,20 +106,20 @@ test('review fix: the presenter text counts the stub verticals correctly (the NO
   assert.equal(Object.keys(STUB_VERTICALS).length, 6);
 });
 
-test('airlines is the default: a fresh load, no config and an unknown id all give AirGuard Airlines; the old id airline is an alias', () => {
-  assert.equal(DEFAULT_VERTICAL, 'airlines'); assert.equal(DEFAULT_CAST.castBrand, 'AirGuard Airlines'); assert.equal(DEFAULT_CAST.castHost, 'airguard');
-  assert.equal(loadCast(null).castBrand, 'AirGuard Airlines');
+test('airlines is the default: a fresh load, no config and an unknown id all give the shared brand; the old id airline is an alias', () => {
+  assert.equal(DEFAULT_VERTICAL, 'airlines'); assert.equal(DEFAULT_CAST.castBrand, AIRLINE.name); assert.equal(DEFAULT_CAST.castHost, AIRLINE.host);
+  assert.equal(loadCast(null).castBrand, AIRLINE.name);
   assert.equal(verticalFrom('airline'), 'airlines'); assert.equal(canonicalVertical('airline'), 'airlines'); assert.equal(isFullVertical('airline'), true);
-  assert.equal(loadCast(null, 'airline').castBrand, 'AirGuard Airlines');
+  assert.equal(loadCast(null, 'airline').castBrand, AIRLINE.name);
   for (const bad of ['government', '__proto__', 'nope', undefined]) assert.equal(verticalFrom(bad), 'airlines', String(bad));
   assert.equal(canonicalVertical('__proto__'), '__proto__'); assert.equal(canonicalVertical(7), 7);
   for (const [v, brand] of [['banking', 'Fabrikam Bank'], ['healthcare', 'Contoso Health'], ['retail', 'Northwind Retail']]) assert.equal(loadCast(null, v).castBrand, brand, v);
 });
 
-test('the airlines pack follows the fleet vocabulary: AirGuard Airlines, airguard, emma.hartley, and a booking-flavoured tool set', () => {
+test('the airlines pack follows the fleet vocabulary: shared brand and host, emma.hartley, and a booking-flavoured tool set', () => {
   assert.deepEqual(VERTICALS.airlines, {
-    castBrand: 'AirGuard Airlines', castHost: 'airguard', castUser: 'emma.hartley', castUser2: 'noah.reyes', castOwner2: 'grace.okafor', castAgent: 'passenger-chat-agent', castAgent2: 'rebooking-specialist', castAgent3: 'rogue-travel-bot',
-    castAdmin: 'priya.nair', castMoney: 'SkyMiles account', castReadTool: 'get_itinerary', castWriteTool: 'issue_refund', castSensitiveTool: 'get_member_profile', castA2aTool: 'request_rebooking',
+    castBrand: AIRLINE.name, castHost: AIRLINE.host, castUser: 'emma.hartley', castUser2: 'noah.reyes', castOwner2: 'grace.okafor', castAgent: 'passenger-chat-agent', castAgent2: 'rebooking-specialist', castAgent3: 'rogue-travel-bot',
+    castAdmin: 'priya.nair', castMoney: `${AIRLINE.loyaltyProgram} account`, castReadTool: 'get_itinerary', castWriteTool: 'issue_refund', castSensitiveTool: 'get_member_profile', castA2aTool: 'request_rebooking',
     castAsset: 'booking', castAction: 'refund', castGroup: 'gold-tier',
     castPublicTool: 'list_airports', castStatusTool: 'get_flight_status', castRequestTool: 'request_change_fee_waiver',
   });

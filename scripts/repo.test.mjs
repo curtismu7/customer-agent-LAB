@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const serverTests = JSON.parse(read('server/package.json')).scripts.test;
 
 test('the files the standalone rules ask for are present', () => {
-  for (const f of ['README.md', 'CLAUDE.md', 'LICENSE', 'Dockerfile', 'docker-compose.yml', '.dockerignore', '.env.example', '.gitignore', '.github/workflows/ci.yml', 'docs/talk-track.md', 'docs/safety.md', 'docs/content-pack.schema.json', 'docs/shelf-entry.json', 'customer.config.example.json', 'content-pack.json', 'scripts/doctor.mjs', 'scripts/reset.mjs', 'scripts/smoke.mjs', 'scripts/gen-manifest.mjs', 'scripts/validate-content-pack.mjs', 'data/usecases.json', '.githooks/pre-commit']) {
+  for (const f of ['README.md', 'CLAUDE.md', 'LICENSE', 'Dockerfile', 'docker-compose.yml', '.dockerignore', '.env.example', '.gitignore', '.github/workflows/ci.yml', 'docs/talk-track.md', 'docs/safety.md', 'docs/content-pack.schema.json', 'docs/shelf-entry.json', 'customer.config.example.json', 'content-pack.json', 'scripts/doctor.mjs', 'scripts/reset.mjs', 'scripts/smoke.mjs', 'scripts/gen-manifest.mjs', 'scripts/validate-content-pack.mjs', 'data/usecases.json', '.githooks/pre-commit', 'server/src/brand/airlineBrand.js', 'server/src/brand/airlineBrand.test.mjs', 'server/src/brand/brand.sha256']) {
     assert.ok(fs.existsSync(path.join(root, f)), f);
   }
 });
@@ -18,7 +19,8 @@ test('package.json has the standard scripts, requires Node 26 and the Dockerfile
   for (const s of ['start', 'dev', 'test', 'build', 'doctor', 'reset', 'prepare', 'smoke']) assert.ok(pkg.scripts[s], s);
   assert.equal(pkg.engines.node, '>=26');
   assert.equal((read('Dockerfile').match(/^FROM node:26-alpine/gm) || []).length, 2); assert.equal((read('Dockerfile').match(/^FROM /gm) || []).length, 2, 'every stage is Node 26');
-  assert.match(read('server/package.json'), /node --test test\/\*\.test\.js/, 'the server tests use a glob');
+  assert.match(serverTests, /node --test test\/\*\.test\.js/, 'the server tests use a glob');
+  assert.match(serverTests, /src\/brand\/\*\.test\.mjs/, 'the copied shared brand test runs');
   assert.match(pkg.scripts.test, /node --test scripts\/\*\.test\.mjs/);
 });
 

@@ -17,6 +17,9 @@ import { AGENT_CLIENT_SECRET, CLIENT_ID, CLIENT_SECRET, DEMO_PASSWORD, DEMO_USER
 import { TRUSTED_HEADERS } from '../server/src/mcpClient.js';
 import { REAL_KEYS } from '../server/src/settings.js';
 import { startFakeGateway } from '../server/test/fakeGateway.js';
+import { AIRLINE, flightNumber } from '../server/src/brand/airlineBrand.js';
+import { DEFAULT_CAST } from '../server/src/cast.js';
+import { replyFor } from '../server/src/replies.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shots = process.env.E2E_SHOTS || path.join(root, '.data', 'e2e-screenshots');
@@ -272,14 +275,14 @@ try {
       await t('theme-select').selectOption(scheme);
       check(await oneRow(), `${tag}: the shell bar is one row`);
       const wtt = await t('what-to-type').innerText();
-      check((await t('wtt-heading').innerText()).toUpperCase() === 'WHAT TO TYPE · AIRLINES · AIRGUARD AIRLINES' && wtt.includes('show my itinerary'), `${tag}: What to type names the vertical and lists its prompts`);
+      check((await t('wtt-heading').innerText()).toUpperCase() === `What to type · Airlines · ${AIRLINE.name}`.toUpperCase() && wtt.includes('show my itinerary'), `${tag}: What to type names the vertical and lists its prompts`);
       check((await page.locator('[data-testid="wtt-select"] optgroup').count()) === 2 && (await page.locator('[data-testid="wtt-select"] optgroup').nth(1).getAttribute('label')) === 'Opens its own app', `${tag}: What to type is a drop-down with Runs here and Opens its own app groups`);
 
       await pickPrompt('UC1'); await t('turn-answer').waitFor(); await sleep(300);
       // a chat turn is the message and one reply (owner 2026-11-09): no reasoning, token cards or hop pills; those stay in the evidence column
       const lastTurn = () => page.getByTestId('turn').last();
       const onlyReply = async () => { const tx = await lastTurn().innerText(); return (await lastTurn().getByRole('button', { name: /^Hop \d/ }).count()) === 0 && !/Reasoning|Tokens used|Step 1|routing table/i.test(tx); };
-      check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AGENT' && (await lastTurn().getByTestId('turn-answer-text').innerText()) === 'You have 2 upcoming trips: AG 214 to Denver on Friday, seat 14C; and AG 560 to Boston on December 4, seat 22A. You also have 18,400 miles in your SkyMiles account.', `${tag}: UC1 is the message and the agent's answer only, a real sentence with lab-invented amounts`);
+      check(await onlyReply() && (await lastTurn().getByTestId('turn-who').innerText()).toUpperCase() === 'AGENT' && (await lastTurn().getByTestId('turn-answer-text').innerText()) === replyFor({ cast: DEFAULT_CAST, vertical: 'airlines', persona: 'standard', tool: DEFAULT_CAST.castReadTool }), `${tag}: UC1 is the message and the agent's answer only, a real sentence with lab-invented amounts`);
       // go deeper and the use case panel are in the evidence column, not the chat (owner 2026-11-09)
       check((await lastTurn().getByTestId('go-deeper').count()) === 0 && (await t('agent-column').getByTestId('uc-panel').count()) === 0 && (await t('evidence-column').getByTestId('go-deeper').innerText()).toLowerCase().includes('go deeper in') && (await t('evidence-column').getByTestId('uc-panel').count()) === 1, `${tag}: go deeper and the use case panel sit in the evidence column, not the reply`);
       check((await t('evidence-why').textContent()).includes('Matched your words to UC1') && (await t('evidence-count').innerText()).startsWith('UC1 ·'), `${tag}: the reasoning and the hops are in the evidence column`);
@@ -395,7 +398,7 @@ try {
     await turn.getByTestId('turn-answer').waitFor();
     check((await turn.getAttribute('data-status')) === 'done' && (await turn.getByTestId('handoff-card').count()) === 0, `${tag}: "hand my trip to the rebooking specialist" runs UC2 here (no hand-off card)`);
     check((await turn.getByTestId('go-deeper').count()) === 0 && (await t('evidence-column').getByTestId('go-deeper').textContent()).includes('Go deeper in a2a-lab'), `${tag}: the evidence column (not the reply) offers going deeper in a2a-lab`);
-    check((await turn.getByTestId('turn-answer-text').innerText()).startsWith('Your rebooking is ready: AG 560 to Boston leaves Saturday'), `${tag}: UC2's reply is the rebooking`);
+    check((await turn.getByTestId('turn-answer-text').innerText()).startsWith(`Your rebooking is ready: ${flightNumber(560)} to Boston leaves Saturday`), `${tag}: UC2's reply is the rebooking`);
     check((await t('nav-page-a2a').innerText()) === 'Agent to agent', `${tag}: the Agent to agent page is in the More menu`);
     await t('nav-more').selectOption('page-a2a');
     const a2a = t('extra-a2a');

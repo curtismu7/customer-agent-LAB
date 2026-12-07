@@ -1,7 +1,8 @@
 // What the agent says after a MOCK tool call (data/replies.json): a real-sounding sentence per vertical and tool, with LAB-INVENTED values that are
 // fixed per vertical and persona (a run repeats exactly). Pure: no clock, no random, no I/O beyond the import. Refusals are not here: their text
 // comes from the run's own refusal hop.
-import { fill } from './cast.js';
+import { fill, fillDeep } from './cast.js';
+import { flightNumber } from './brand/airlineBrand.js';
 import REPLIES from '../../data/replies.json' with { type: 'json' };
 
 export { REPLIES };
@@ -11,7 +12,7 @@ export const money = (n) => `$${Number(n).toLocaleString('en-US', Number.isInteg
 // The values one template is filled with: the cast, the defaults, the vertical's values (persona over common), the tool arguments and the amount.
 export function valuesFor({ cast, vertical, persona, amount, args }) {
   const v = own(REPLIES.values, vertical) || {};
-  const base = { ...cast, ...REPLIES.defaults, ...(v.common || {}), ...(own(v, persona) || {}) };
+  const base = fillDeep({ ...cast, ...REPLIES.defaults, ...(v.common || {}), ...(own(v, persona) || {}) }, { ...cast, flight214: flightNumber(214), flight560: flightNumber(560), flight704: flightNumber(704) });
   for (const [k, x] of Object.entries(args || {})) if (typeof x === 'string' || typeof x === 'number') base[k] = String(x);
   const n = typeof amount === 'number' ? amount : base.defaultAmount;
   base.amount = typeof n === 'number' ? money(n) : 'the amount';

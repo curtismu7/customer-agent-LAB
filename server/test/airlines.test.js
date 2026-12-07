@@ -1,7 +1,8 @@
-// AirGuard Airlines is the default story (owner, 2026-11-28): the airlines pack runs every use case to the catalog's outcome, shows no other brand, person,
+// The shared airline brand is the default story (owner, 2026-11-28): the airlines pack runs every use case to the catalog's outcome, shows no other brand, person,
 // tool or finance wording anywhere a visitor can read it, and the three older packs and the old `airline` id keep working.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { MANIFEST } from '../src/manifest.js';
 import { DEFAULT_VERTICAL, VERTICALS, loadCast, toolFor } from '../src/cast.js';
 import { runUseCase } from '../src/flow.js';
@@ -10,6 +11,7 @@ import { PROMPTS, promptsFor, localize } from '../src/routes.js';
 import { REPLIES } from '../src/replies.js';
 import { PERSONAS } from '../src/cast.js';
 import { withServer, get, run } from './helpers.js';
+import { AIRLINE, findRetiredNames, flightNumber } from '../src/brand/airlineBrand.js';
 
 // The retired names guard: the earlier airline brands, the other packs' brands, people and tools, and the banking words of the catalog's chips and stories.
 // Protocol names and scopes (accounts:read, transfers:write ...) stay: a story must never name a scope the real token does not carry, so they are not on the list.
@@ -21,16 +23,16 @@ const RETIRED = [
 ];
 // The real token's scopes and the lab's intent claim are protocol names, not story words: removed before the scan.
 const PROTOCOL = /transfers:write|accounts:read|accounts:sensitive|portfolio:read|transfer:limited/g;
-const leaks = (text) => RETIRED.filter((re) => re.test(text.replace(PROTOCOL, ''))).map(String);
+const leaks = (text) => [...RETIRED.filter((re) => re.test(text.replace(PROTOCOL, ''))).map(String), ...findRetiredNames(text)];
 // Mock tokens are base64url JWTs: their text is claims and signatures, checked through the decoded run fields instead.
 const readable = (value) => JSON.stringify(value).replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, 'JWT');
 
-test('airlines is the default vertical on the server and AirGuard Airlines is the brand of a fresh run', () => {
+test('airlines is the default vertical on the server and the shared brand is the brand of a fresh run', () => {
   assert.equal(DEFAULT_VERTICAL, 'airlines');
   const r = runUseCase(MANIFEST.usecases.find((u) => u.id === 'UC1'), { cast: loadCast(null), vertical: DEFAULT_VERTICAL, seed: 'x' });
   assert.equal(r.vertical, 'airlines');
-  assert.match(readable(r), /airguard\.example/);
-  assert.match(r.hops.find((h) => h.kind === 'agent-reply').response.body.reply, /^You have 2 upcoming trips: AG 214 to Denver/);
+  assert.ok(readable(r).includes(AIRLINE.emailDomain));
+  assert.ok(r.hops.find((h) => h.kind === 'agent-reply').response.body.reply.startsWith(`You have 2 upcoming trips: ${flightNumber(214)} to Denver`));
 });
 
 test('retired names: nothing in the airlines story, talk track, use case list, prompts or any of the 87 runs (both personas) names another brand, person, tool or finance word', async () => {
@@ -42,6 +44,9 @@ test('retired names: nothing in the airlines story, talk track, use case list, p
   assert.deepEqual(leaks(renderTalkTrackMarkdown(cast)), [], 'the talk track');
   assert.deepEqual(leaks(readable(promptsFor('airlines'))), [], 'the prompts');
   assert.deepEqual(leaks(readable(REPLIES.values.airlines) + readable(REPLIES.replies.airlines) + readable(REPLIES.proposals.airlines)), [], 'the replies');
+  for (const file of ['docs/talk-track.md', 'content-pack.json', 'data/usecases.json']) {
+    assert.deepEqual(findRetiredNames(fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')), [], file);
+  }
   const bad = [];
   for (const persona of [undefined, ...PERSONAS]) for (const uc of MANIFEST.usecases) {
     const r = runUseCase(uc, { cast, vertical: 'airlines', persona, seed: 'sweep' });
@@ -59,6 +64,8 @@ test('retired names: nothing in the airlines story, talk track, use case list, p
     const ran = await run(url, 'UC7', {});
     assert.equal(ran.body.run.vertical, 'airlines'); assert.equal(ran.body.run.useCase.id, 'UC7');
     assert.deepEqual(leaks(readable(ran.body)), [], 'a default run over HTTP');
+    const shown = await (await get(url, '/api/story?vertical=airlines')).json();
+    assert.equal(shown.cast.castBrand, AIRLINE.name);
   });
 });
 
@@ -99,6 +106,6 @@ test('the old id airline selects the airlines pack over HTTP; an unknown id is r
 test('another pack\'s run never carries the airline brand', () => {
   for (const v of ['banking', 'healthcare', 'retail']) {
     const r = runUseCase(MANIFEST.usecases.find((u) => u.id === 'UC1'), { cast: VERTICALS[v], vertical: v, seed: 'x' });
-    assert.doesNotMatch(readable(r), /airguard|AirGuard/i, v);
+    assert.deepEqual(findRetiredNames(readable(r)), [], v);
   }
 });

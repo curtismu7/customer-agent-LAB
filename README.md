@@ -19,7 +19,7 @@ Catalog: D24
 - **Two brains:** **Scripted** (the default, offline) and an opt-in local **llama.cpp** model (`CAL_BRAIN_URL`) that only picks a use case id from the vertical's list; when it cannot answer, Routing falls back to Scripted (or, in LLM only, says so and runs nothing).
 - **Movable evidence cards:** the actor and step cards are the shared `FloatingDialog` (drag, resize, pop out), vendored byte for byte and pinned by a hash.
 - **What Privilege did:** every call into the gateway is shown under the Run result (the shared `GatewayTrace`, Rule 25): the exact request, the exact response and the decisions in between. In Mock they are what the simulated gateway computed (`checked`); in Real the gateway reports no per-check detail, so each is `inferred` from the outcome or `observed` in the reply.
-- **Mock and Real:** Mock (the default) is fully offline; Real (Live) is owner-only and reaches the identity provider only (see "Mock and live modes"). The page opens on AirGuard Airlines in Mock. Real is built on the Banking pack (the SE mcp-server serves Banking tools only), so whenever Real is on and the pack is not Banking (choosing Real, a reload, a server that starts in live mode, Reset) the page selects Banking and says so; switching back to Mock leaves the pack as it is.
+- **Mock and Real:** Mock (the default) is fully offline; Real (Live) is owner-only and reaches the identity provider only (see "Mock and live modes"). The page opens on PingAir Airlines in Mock, with its brand, host, loyalty programme and flight prefix read from the pinned shared brand package. Real is built on the Banking pack (the SE mcp-server serves Banking tools only), so whenever Real is on and the pack is not Banking (choosing Real, a reload, a server that starts in live mode, Reset) the page selects Banking and says so; switching back to Mock leaves the pack as it is.
 
 ## What is simulated
 
@@ -27,7 +27,7 @@ Everything. **Mock** is the only mode that runs: a pure, deterministic engine bu
 
 - **Use cases** are the catalog's: 87 in eight tracks (foundations 15, learn 23, controls 16, hitl 4, demo 8, attacks 11, tools 8, nhi 2). `data/usecases.json` is generated once by `scripts/gen-manifest.mjs` from the AI-DEMO2 catalog (read only) and records the source file, the git commit that last touched it and the SHA-256 of its text (the commit can change if the source repo rewrites history; the text hash cannot). The app reads only the JSON.
 - **54 use cases are computed** by the engine (the outcome comes from the gateway and policy rules, then a test compares it with the catalog's expected outcome for all 87, in all four full verticals). **33 are guided pages** (learning pages, presenter guides, A2A reviews, the NHI inventory): the lab opens a stand-in step and does not recompute their outcome, which is the catalog's label. A guided run reports `computed: false` and `matchesExpected: null` (not `true`): nothing was checked, so the lab does not claim a match. Only the 54 computed runs report `true` or `false`.
-- **Verticals:** airlines (the default: AirGuard Airlines, an invented airline; the old id `airline` is an alias), banking, healthcare and retail have full packs (`{{cast}}` tokens, a test fails on an undefined one). Six more (government, university, workforce, sporting goods, manufacturing, investment) are data stubs: a name only, and a run on one is refused with 501. One customer-flavoured name in the source list is left out.
+- **Verticals:** airlines (the default: PingAir Airlines, an invented airline; the old id `airline` is an alias), banking, healthcare and retail have full packs (`{{cast}}` tokens, a test fails on an undefined one). Six more (government, university, workforce, sporting goods, manufacturing, investment) are data stubs: a name only, and a run on one is refused with 501. One customer-flavoured name in the source list is left out.
 
 ### The web app
 
@@ -85,6 +85,10 @@ Try it (the lab must have been started with `ALLOW_MOCK_SIGNIN=1`):
 ```
 curl -s -X POST localhost:5600/api/run/UC1 -H 'content-type: application/json' -d '{"vertical":"airlines"}'
 ```
+
+## Customer brand override
+
+Copy `customer.config.example.json` to `customer.config.json` to override the selected vertical's `cast.brand` and `cast.host`. A saved override still wins: to use the default PingAir Airlines brand after an older override, remove the stale `cast.brand` and `cast.host` values (or replace them with the values in the example), then restart the lab.
 
 ## Settings file
 

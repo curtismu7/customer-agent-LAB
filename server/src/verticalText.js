@@ -3,7 +3,7 @@
 // words reach the page or a run: the use case list, the Why list, the run panel, the history, the hop narratives and the narration. A pack with no entry
 // (banking, healthcare, retail) is untouched, byte for byte. Only words move: the expected outcome, the track, the tool role and every number stay the
 // catalog's. `chip` replaces the chat chip text of a use case that has no prompt of its own in data/prompts.json.
-// The airlines pack is AirGuard Airlines, an invented airline (never a real carrier); its words are the lab's own, none is a product claim.
+// The airlines pack is an invented airline (never a real carrier); its words are the lab's own, none is a product claim.
 export const VERTICAL_TEXT = {
   airlines: {
     UC33: {
