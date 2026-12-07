@@ -12,7 +12,7 @@ import Turn from "./Turn";
 
 const STATUS = { idle: "idle", running: "running", waiting: "waiting", handoff: "handoff", done: "done", refused: "refused" };
 
-// "Airlines · AirGuard Airlines": the vertical's name, then its brand when that says something more.
+// "Airlines · <brand>": the vertical's name, then its brand when that says something more.
 export const verticalHeading = (id, label) => {
   const name = String(id || "").replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
   return label && label.toLowerCase() !== name.toLowerCase() ? `${name} · ${label}` : name || label || "";

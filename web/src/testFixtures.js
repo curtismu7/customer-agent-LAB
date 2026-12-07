@@ -1,4 +1,6 @@
 // Small, hand-written API answers for the web tests. The shapes match what server/src/app.js sends (the server tests pin those shapes).
+import { AIRLINE } from "../../server/src/brand/airlineBrand.js";
+
 const uc = (over) => ({
   id: "UC1", track: "foundations", title: "Delegated access (consent only)", buyerStory: "Every agent action must trace back to a real human's consent.",
   pingOneSolution: "After the user consents, token exchange mints a delegated token carrying act.", trigger: { type: "chip", text: "show my itinerary" },
@@ -21,13 +23,13 @@ export const catalog = (vertical = "airlines") => ({
 });
 export const INFO = {
   mode: "mock", modes: ["mock", "live"], simulated: true, total: 87, counts: {}, personas: ["standard", "premium"],
-  verticals: [{ id: "airlines", label: "AirGuard Airlines", pack: "full" }, { id: "banking", label: "Fabrikam Bank", pack: "full" }, { id: "healthcare", label: "Contoso Health", pack: "full" }, { id: "government", label: "Government", pack: "stub" }],
+  verticals: [{ id: "airlines", label: AIRLINE.name, pack: "full" }, { id: "banking", label: "Fabrikam Bank", pack: "full" }, { id: "healthcare", label: "Contoso Health", pack: "full" }, { id: "government", label: "Government", pack: "stub" }],
 };
 export const STORY = {
   title: "Customer Agent LAB",
   banner: { mock: "SIMULATED, MOCK mode: a mock engine produces every token, hop and decision offline.", live: "LIVE mode (the owner's opt-in): a run makes two real calls to your PingOne environment and nothing else." },
   talkTrack: [
-    { id: "say-first", title: "Start with the question", say: "AirGuard Airlines has a customer-facing agent." },
+    { id: "say-first", title: "Start with the question", say: `${AIRLINE.name} has a customer-facing agent.` },
     { id: "tracks", title: "Eight tracks", say: "Pick any one and run it." },
     { id: "delegation", title: "Delegation, not impersonation", say: "The act claim names the agent." },
     { id: "obligations", title: "Step-up and human approval", say: "A small refund goes through." },

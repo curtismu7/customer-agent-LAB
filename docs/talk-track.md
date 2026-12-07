@@ -6,7 +6,7 @@
 
 ## Start with the question
 
-AirGuard Airlines has a customer-facing agent, passenger-chat-agent. A customer, emma.hartley, can ask it about their SkyMiles account or for a refund. The question is not whether the agent is clever: it is whether anyone can prove who allowed each thing it did.
+PingAir Airlines has a customer-facing agent, passenger-chat-agent. A customer, emma.hartley, can ask it about their PingAir Miles account or for a refund. The question is not whether the agent is clever: it is whether anyone can prove who allowed each thing it did.
 
 ## Eight tracks, 87 use cases
 

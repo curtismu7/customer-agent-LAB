@@ -3,6 +3,7 @@
 // Every person, agent and host in a pack is synthetic: only .example hosts, no real company, tenant or account.
 import fs from 'node:fs';
 import { scanHosts } from './safety.js';
+import { AIRLINE } from './brand/airlineBrand.js';
 
 const TOKEN = /\{\{(\w+)\}\}/g;
 const MAX_CAST = 40;
@@ -20,11 +21,11 @@ const OPTIONAL_ROLE_KEY = { public: 'castPublicTool', status: 'castStatusTool', 
 export const OPTIONAL_CAST_KEYS = Object.values(OPTIONAL_ROLE_KEY);
 
 export const VERTICALS = {
-  // The airlines pack (owner, 2026-11-28): AirGuard Airlines, an INVENTED airline (never a real carrier), the lab's default. The canonical airline cast of the
-  // fleet: people, agents and tools are the same in every lab. Every flight, fare and amount in the replies is LAB-INVENTED.
+  // The airlines pack (owner, 2026-11-28): an INVENTED airline (never a real carrier), the lab's default. Its brand comes from the shared brand package.
+  // The canonical airline cast of the fleet: people, agents and tools are the same in every lab. Every flight, fare and amount in the replies is LAB-INVENTED.
   airlines: {
-    castBrand: 'AirGuard Airlines', castHost: 'airguard', castUser: 'emma.hartley', castUser2: 'noah.reyes', castOwner2: 'grace.okafor', castAgent: 'passenger-chat-agent', castAgent2: 'rebooking-specialist', castAgent3: 'rogue-travel-bot',
-    castAdmin: 'priya.nair', castMoney: 'SkyMiles account', castReadTool: 'get_itinerary', castWriteTool: 'issue_refund', castSensitiveTool: 'get_member_profile', castA2aTool: 'request_rebooking',
+    castBrand: AIRLINE.name, castHost: AIRLINE.host, castUser: 'emma.hartley', castUser2: 'noah.reyes', castOwner2: 'grace.okafor', castAgent: 'passenger-chat-agent', castAgent2: 'rebooking-specialist', castAgent3: 'rogue-travel-bot',
+    castAdmin: 'priya.nair', castMoney: `${AIRLINE.loyaltyProgram} account`, castReadTool: 'get_itinerary', castWriteTool: 'issue_refund', castSensitiveTool: 'get_member_profile', castA2aTool: 'request_rebooking',
     castAsset: 'booking', castAction: 'refund', castGroup: 'gold-tier',
     castPublicTool: 'list_airports', castStatusTool: 'get_flight_status', castRequestTool: 'request_change_fee_waiver',
   },

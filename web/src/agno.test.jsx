@@ -14,6 +14,7 @@ import ExtraPage from "./components/ExtraPage";
 import { DEFAULTS, cleanConfig, chooseTab, setView } from "./quickConfig";
 import PROMPTS_DATA from "../../data/prompts.json";
 import HANDOFF_DATA from "../../data/handoff.json";
+import { AIRLINE } from "../../server/src/brand/airlineBrand.js";
 
 // The fixture catalog plus the routes and prompts the Step 1 UI reads. UC2.6 is a computed hand-off, UC-LEARN2 a guided one. UC2 runs here and
 // opens the Agent to agent page; its route is the real one from data/handoff.json (owner, 2026-11-09: keep #page-a2a).
@@ -33,7 +34,7 @@ const routed = (vertical) => {
   const f = c.tracks.find((t) => t.track === "foundations"); f.usecases = [...f.usecases, A2A_UC, HANDOFF_UC]; f.count += 2; c.total += 2;
   return c;
 };
-const STORY_CAST = { castAgent: "passenger-chat-agent", castBrand: "AirGuard Airlines", castUser: "emma.hartley", castUser2: "noah.reyes", castHost: "airguard" };
+const STORY_CAST = { castAgent: "passenger-chat-agent", castBrand: AIRLINE.name, castUser: "emma.hartley", castUser2: "noah.reyes", castHost: AIRLINE.host };
 function api(state = {}) {
   const inner = mockApi(state);
   const fn = (url, opts = {}) => {
@@ -87,7 +88,7 @@ describe("Agno layout: setup sidebar, agent column, evidence column", () => {
     await boot();
     const side = screen.getByTestId("setup");
     expect(within(side).getByTestId("new-chat")).toBeTruthy();
-    expect(within(side).getByTestId("gateway-status").textContent).toMatch(/gateway\.airguard\.example/);
+    expect(within(side).getByTestId("gateway-status").textContent).toContain(`gateway.${AIRLINE.emailDomain}`);
     expect(within(side).getByTestId("mode-one").getAttribute("aria-pressed")).toBe("true");
     expect(within(side).getByTestId("agent-select").value).toBe("passenger-chat-agent");
     const brain = within(side).getByTestId("brain-select");
@@ -116,7 +117,7 @@ describe("What to type and the Scripted brain", () => {
   test("first open shows starter cards and the What to type chips for the vertical; a chip runs its use case and the reply is built from the run", async () => {
     await boot();
     expect(screen.getByTestId("starters")).toBeTruthy();
-    expect(screen.getByTestId("wtt-heading").textContent).toBe("What to type · Airlines · AirGuard Airlines");
+    expect(screen.getByTestId("wtt-heading").textContent).toBe(`What to type · Airlines · ${AIRLINE.name}`);
     const groups = [...screen.getByTestId("wtt-select").querySelectorAll("optgroup")];
     expect(groups.map((g) => g.label)).toEqual(["Runs here", "Opens its own app"]);
     expect([...groups[1].querySelectorAll("option")].map((o) => o.textContent)).toEqual(["simulate an agent identity mismatch"]);
